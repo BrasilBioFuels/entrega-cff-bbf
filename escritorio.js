@@ -23,7 +23,7 @@
     });
   }
   function cab(sub) {
-    return '<header class="e-top"><div class="e-marca">🚛 Entrega de CFF BBF <span>Painel do escritório</span></div>' +
+    return '<header class="e-top"><div class="e-marca"><img src="logo-bbf.png" alt="Brasil BioFuels"><div>Entrega de CFF BBF <span>Painel do escritório</span></div></div>' +
       '<div class="e-acoes">' + (sub || '') + (usuario() ? '<span class="e-user">👤 ' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">trocar</button></span>' : '') + '</div></header>';
   }
 
@@ -78,7 +78,7 @@
   App.registrar('e_pedido', ({ id }) => {
     if (!usuario()) { App.estado.tela = 'e_fila'; App.estado.params = {}; setTimeout(App.render); return ''; }
     const p = Store.pedido(id);
-    if (!p) return cab() + '<main class="e-body"><button class="link" onclick="App.ir(\'e_fila\')">‹ Voltar à fila</button><p>Pedido não encontrado.</p></main>';
+    if (!p) return cab() + '<main class="e-body"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button><p>Pedido não encontrado.</p></main>';
     const f = App.fazenda(p.fazendaId) || {};
     const trava = p.status === 'enviado' || p.status === 'cancelado';
     const dis = trava ? ' disabled' : '';
@@ -96,7 +96,7 @@
     const drop = tipo => trava ? '' : '<label class="drop" data-tipo="' + tipo + '" ondragover="event.preventDefault();this.classList.add(\'sobre\')" ondragleave="this.classList.remove(\'sobre\')" ondrop="Esc.soltar(event,\'' + p.id + '\',\'' + tipo + '\')">' +
       '<input type="file" accept=".pdf,application/pdf" multiple hidden onchange="Esc.anexar(\'' + p.id + '\',\'' + tipo + '\',this.files);this.value=\'\'">＋ ' + (tipo === 'NF' ? 'Anexar NF' : 'Anexar GTV') + ' <small>(arraste o PDF aqui ou clique)</small></label>';
     const stTxt = Regras.STATUS[p.status];
-    return cab() + '<main class="e-body"><div class="e-det-top"><button class="link" onclick="App.ir(\'e_fila\')">‹ Voltar à fila</button>' +
+    return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button>' +
       '<h2>Pedido #' + p.id + ' · ' + E(f.nome) + ' <span class="st st-' + p.status + '">' + stTxt + '</span></h2>' +
       '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div></div>' +
       '<div class="det">' +
@@ -124,7 +124,7 @@
           '<button class="btn-e btn-e-verde" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'app\')">📲 Só liberar no app</button>') +
       (Regras.podeCancelar(p, 'escritorio') ? '<button class="link link-verm" onclick="Esc.cancelar(\'' + p.id + '\')">Cancelar pedido</button>' : '') +
       '<h3 style="margin-top:18px">Histórico</h3><ul class="hist">' + p.historico.slice().reverse().map(h => '<li><b>' + E(h.usuario) + '</b> ' + E(h.acao) + '<small>' + App.horaCurta(h.em) + '</small></li>').join('') + '</ul>' +
-      '</section></div></main>';
+      '</section></div><button class="btn-voltar btn-voltar-fim" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button></main>';
   });
 
   function editar(id, fn, acao) {

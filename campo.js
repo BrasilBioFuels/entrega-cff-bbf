@@ -16,7 +16,7 @@
   function novosDocs() { return meus().filter(p => p.status === 'enviado' && !p.avisoLido); }
   function topo(titulo, sub, voltar) {
     return '<header class="c-top">' + (voltar ? '<button class="c-voltar" onclick="' + voltar + '" aria-label="Voltar">‹</button>' : '') +
-      '<div><div class="c-tit">' + E(titulo) + '</div>' + (sub ? '<div class="c-sub">' + E(sub) + '</div>' : '') + '</div></header>';
+      '<div><div class="c-tit">' + E(titulo) + '</div>' + (sub ? '<div class="c-sub">' + E(sub) + '</div>' : '') + '</div><img class="c-logo" src="logo-bbf.png" alt="Brasil BioFuels"></header>';
   }
   function pill(p) {
     const s = p.pendenteSinal ? '<span class="pill p-sinal">📶 ESPERANDO SINAL</span>' : '';
@@ -42,7 +42,7 @@
 
   function telaLogin() {
     if (!fazendaEscolhida) {
-      return '<header class="c-top c-top-logo"><div class="logo">🚛</div><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">Toque no nome da sua fazenda</div></div></header>' +
+      return '<header class="c-top c-top-logo"><img class="logo-g" src="logo-bbf.png" alt="Brasil BioFuels"><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">Toque no nome da sua fazenda</div></div></header>' +
         '<main class="c-body lista-faz">' +
         DADOS.fazendas.map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
         '</main>';
