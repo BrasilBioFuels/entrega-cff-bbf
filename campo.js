@@ -131,7 +131,7 @@
     const outroSel = r.data && r.data !== Store.diaISO(0) && r.data !== Store.diaISO(1);
     return topo('Pedir caminhão', 'Passo 1 de 4', 'Campo.cancelarRascunho()') + '<main class="c-body">' + dots(1) +
       '<div class="pergunta">Para onde vai?</div>' +
-      ['acara', 'concordia'].map(d => '<button class="btn btn-xl btn-opcao ' + (r.destino === d ? 'sel' : '') + '" onclick="Campo.setDestino(\'' + d + '\')"><span class="ico">🏭</span>' + destinoNome(d).toUpperCase() + (r.destino === d ? '<span class="check">✔</span>' : '') + '</button>').join('') +
+      Object.keys(Regras.DESTINOS).map(d => '<button class="btn btn-xl btn-opcao ' + (r.destino === d ? 'sel' : '') + '" onclick="Campo.setDestino(\'' + d + '\')"><span class="ico">🏭</span>' + destinoNome(d).toUpperCase() + (r.destino === d ? '<span class="check">✔</span>' : '') + '</button>').join('') +
       '<div class="pergunta">Quando?</div><div class="dias">' + dia(Store.diaISO(0), 'HOJE') + dia(Store.diaISO(1), 'AMANHÃ') +
       '<button class="btn btn-dia ' + (outroSel || r.outroDia ? 'sel-leve' : '') + '" onclick="Campo.outroDia()">OUTRO DIA</button></div>' +
       (outros ? '<div class="dias dias-outros">' + outros + '</div>' : '') +

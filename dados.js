@@ -1,22 +1,23 @@
-// Dados de exemplo extraídos de Pesagens_Tauá.xlsx (fechamentos 12/10 a 07/12/2026).
-// Telefones são fictícios. Senha de demonstração: 1234.
+// Cadastro das fazendas, arrendatários e transportadoras.
+// Atualizado em 01/12/2026 pela planilha docs/"Cadastro das fazendas - para atualizar.xlsx".
+// whatsapp: só números (55 + DDD + número); vazio = o WhatsApp pede para escolher o contato na hora do envio.
+// contato: pessoa da fazenda que recebe os documentos. As senhas ficam no servidor, não aqui.
 window.DADOS = {
   fazendas: [
-    { id: 'amanda', nome: 'AMANDA', polo: 'Moju', arrendatarios: ['ANTONIO CARLOS (CASTRO)', 'VALMIR', 'ROSEMILSON CARVALHO (CAMBITO)', 'GIOVANI CEZAR ARAGÃO', 'GOIANO', 'MARIPALMA', 'NEURIVAN DE SOUZA SILVA', 'JOSUE MORAES (BUDA)'] },
-    { id: 'malhada', nome: 'Malhada da Areia', polo: 'Moju', arrendatarios: ['VICPALMA'] },
-    { id: 'prateada', nome: 'PRATEADA', polo: 'Moju', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] },
-    { id: 'kakuri', nome: 'KAKURI', polo: 'Moju', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] },
-    { id: 'andorinha', nome: 'ANDORINHA', polo: 'Moju', arrendatarios: ['EDMILSON MIRANDA PINHEIRO'] },
-    { id: 'ademar', nome: 'ADEMAR', polo: 'Moju', arrendatarios: ['AGROSURI'] },
-    { id: 'nippak', nome: 'Nippak', polo: 'Tomé Açu', arrendatarios: ['Coop. T.A.'] },
-    { id: 'rancho', nome: 'Rancho Barbosa', polo: 'Tomé Açu', arrendatarios: ['Mardônio Oliveira Maciel'] },
-    { id: 'sonhomeu', nome: 'Sonho Meu', polo: 'Tomé Açu', arrendatarios: ['Jonison Monteiro Brito'] },
-    { id: 'coelho', nome: 'Coelho', polo: 'Tomé Açu', arrendatarios: ['Cooperativa TBD'] },
-    { id: 'angelim2', nome: 'Angelim 2', polo: 'Concórdia', arrendatarios: ['Ronaldo Godez'] },
-    { id: 'santaclara', nome: 'Santa Clara', polo: 'Concórdia', arrendatarios: ['Coopemariju'] },
-    { id: 'muniz', nome: 'MUNIZ/BUCAIA', polo: 'Concórdia', arrendatarios: ['Marcos Nunes'] },
-    { id: 'total', nome: 'TOTAL', polo: 'Moju', arrendatarios: ['TOTAL'] }
-  ].map(f => Object.assign({ senha: '1234', whatsapp: '5591900000000' }, f)),
-  usuariosEscritorio: ['Gustavo', 'Ana', 'Carlos'],
+    { id: 'amanda', nome: 'AMANDA', polo: 'Moju', whatsapp: '', contato: 'Jaime', arrendatarios: ['ANTONIO CARLOS (CASTRO)', 'VALMIR', 'ROSEMILSON CARVALHO (CAMBITO)', 'GIOVANI CEZAR ARAGÃO', 'GOIANO', 'MARIPALMA', 'NEURIVAN DE SOUZA SILVA', 'JOSUE MORAES (BUDA)'] },
+    { id: 'malhada', nome: 'Malhada da Areia', polo: 'Moju', whatsapp: '5591991819986', contato: 'Jaqueline', arrendatarios: ['VICPALMA'] },
+    { id: 'prateada', nome: 'PRATEADA', polo: 'Moju', whatsapp: '5591986100368', contato: 'Assunção', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] },
+    { id: 'kakuri', nome: 'KAKURI', polo: 'Moju', whatsapp: '5591986100368', contato: 'Assunção', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] },
+    { id: 'andorinha', nome: 'ANDORINHA', polo: 'Moju', whatsapp: '5591986100368', contato: 'Assunção', arrendatarios: ['EDMILSON MIRANDA PINHEIRO'] },
+    { id: 'ademar', nome: 'ADEMAR', polo: 'Moju', whatsapp: '5591991165253', contato: 'Pamela', arrendatarios: ['AGROSURI'] },
+    { id: 'nippak', nome: 'Nippak', polo: 'Tomé Açu', whatsapp: '5591992355974', contato: 'Ranniere', arrendatarios: ['Coop. T.A.'] },
+    { id: 'rancho', nome: 'Rancho Barbosa', polo: 'Tomé Açu', whatsapp: '5591992642689', contato: 'Mardônio', arrendatarios: ['Mardônio Oliveira Maciel'] },
+    { id: 'sonhomeu', nome: 'Sonho Meu', polo: 'Tomé Açu', whatsapp: '5591991039797', contato: 'Jonison', arrendatarios: ['Jonison Monteiro Brito'] },
+    { id: 'coelho', nome: 'Coelho', polo: 'Tomé Açu', whatsapp: '5591991010603', contato: 'Fernando', arrendatarios: ['Cooperativa TBD'] },
+    { id: 'angelim2', nome: 'Angelim 2', polo: 'Concórdia', whatsapp: '5591991807127', contato: 'Ronaldo Godez', arrendatarios: ['Ronaldo Godez'] },
+    { id: 'santaclara', nome: 'Santa Clara', polo: 'Concórdia', whatsapp: '5591993304226', contato: 'Maicon', arrendatarios: ['Coopemariju'] },
+    { id: 'muniz', nome: 'MUNIZ/BUCAIA', polo: 'Concórdia', whatsapp: '5591986248460', contato: 'Marcus Nunes', arrendatarios: ['Marcos Nunes'] },
+    { id: 'total', nome: 'TOTAL', polo: 'Moju', whatsapp: '', contato: '', arrendatarios: ['TOTAL'] }
+  ],
   transportadores: ['CIF Arrendatário', 'HC Soluções', 'LR - VICPALMA']
 };

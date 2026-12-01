@@ -48,7 +48,7 @@
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
     return cab('<button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>') +
       '<main class="e-body"><div class="e-filtros">' +
-      '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + ['acara', 'concordia'].map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
+      '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
       '<select onchange="Esc.filtrar(\'polo\',this.value)" aria-label="Polo"><option value="">Todos os polos</option>' + polos.map(p => '<option' + (filtro.polo === p ? ' selected' : '') + '>' + E(p) + '</option>').join('') + '</select>' +
       '<input type="search" placeholder="Buscar fazenda, placa, NF, arrendatário…" value="' + E(filtro.busca) + '" oninput="Esc.buscar(this.value)" id="busca">' +
       '</div><div class="kan">' +
@@ -133,7 +133,7 @@
       '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div></div>' +
       '<div class="det">' +
       '<section class="det-col"><h3>Dados do caminhão</h3>' +
-      '<label>Destino<select onchange="Esc.setCampo(\'' + p.id + '\',\'destino\',this.value)"' + dis + '>' + ['acara', 'concordia'].map(d => '<option value="' + d + '"' + (p.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select></label>' +
+      '<label>Destino<select onchange="Esc.setCampo(\'' + p.id + '\',\'destino\',this.value)"' + dis + '>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (p.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select></label>' +
       '<label>Dia<input data-k="data" type="date" value="' + E(p.data) + '" onchange="Esc.setCampo(\'' + p.id + '\',\'data\',this.value)"' + dis + '></label>' +
       '<label>Toneladas<input data-k="ton" type="number" min="1" step="1" value="' + p.toneladas + '" onchange="Esc.setCampo(\'' + p.id + '\',\'toneladas\',this.value)"' + dis + '></label>' +
       '<label>Placa<input data-k="placa" value="' + E(p.placa) + '" placeholder="ABC-1D23" maxlength="8" onchange="Esc.setCampo(\'' + p.id + '\',\'placa\',this.value)"' + dis + '></label>' +
@@ -146,7 +146,7 @@
       '<section class="det-col"><h3>Arquivo que será enviado</h3>' +
       '<div class="fname">' + E(App.nomeArquivoDe(p)) + '</div>' +
       '<div class="e-dica">Páginas: ' + (p.nfs.length + p.gtvs.length ? p.nfs.map(n => 'NF ' + E(n.numero)).concat(p.gtvs.map(g => 'GTV ' + E(g.numero))).join(' → ') : '—') + '</div>' +
-      '<div class="lbl">WhatsApp da fazenda</div><div class="e-fone">' + E(f.whatsapp) + ' <small>(fictício no protótipo)</small></div>' +
+      '<div class="lbl">WhatsApp da fazenda</div><div class="e-fone">' + (f.whatsapp ? E(f.whatsapp.replace(/^55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3')) + (f.contato ? ' · ' + E(f.contato) : '') : '<small>sem número cadastrado: o WhatsApp vai pedir para escolher o contato' + (f.contato ? ' (' + E(f.contato) + ')' : '') + '</small>') + '</div>' +
       (p.nfs.length + p.gtvs.length ? '<button class="btn-e" onclick="Esc.previa(\'' + p.id + '\')">👁 Ver o PDF único</button>' : '') +
       (p.status === 'enviado'
         ? '<div class="ok-box">✔ Enviado em ' + App.horaCurta(p.enviadoEm) + '</div><button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>'
