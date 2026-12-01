@@ -12,6 +12,8 @@
   const clsStatus = { aguardando: 'p-esp', documentos: 'p-and', pronto: 'p-and', enviado: 'p-ok', cancelado: 'p-can' };
 
   function fz() { return App.fazenda(App.sessao().fazendaId); }
+  function suporte() { return /^Suporte/.test(App.sessao().usuario || ''); }
+  function autor() { const f = fz(); return (suporte() ? 'Suporte BBF (Fazenda ' + f.nome + ')' : 'Fazenda ' + f.nome); }
   function meus() { const f = fz(); return Store.pedidos().filter(p => f && p.fazendaId === f.id).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')); }
   function novosDocs() { return meus().filter(p => p.status === 'enviado' && !p.avisoLido); }
   function topo(titulo, sub, voltar) {
@@ -29,7 +31,7 @@
     const f = fz();
     if (!f) return telaLogin();
     const n = novosDocs().length;
-    return topo('Olá, Fazenda ' + f.nome, 'Polo ' + f.polo) +
+    return topo('Olá, Fazenda ' + f.nome, 'Polo ' + f.polo + (suporte() ? ' · SUPORTE BBF' : '')) +
       '<main class="c-body">' +
       (n ? '<button class="aviso" onclick="Campo.irDocs()">🔔 ' + (n === 1 ? 'Chegou 1 documento novo!' : 'Chegaram ' + n + ' documentos novos!') + ' <b>Toque para ver</b></button>' : '') +
       '<button class="btn btn-xl btn-verde" onclick="Campo.novoPedido()"><span class="ico">🚛</span>PEDIR CAMINHÃO</button>' +
@@ -238,7 +240,7 @@
     const p = Object.assign(novo, {
       id: Store.novoId(), placa: Regras.normalizaPlaca(r.placa), transportador: '', nfs: [], gtvs: [],
       status: 'aguardando', emAtendimento: false, criadoEm: agora, avisoLido: true, pendenteSinal: !navigator.onLine,
-      historico: [{ usuario: 'Fazenda ' + f.nome, acao: 'fez o pedido', em: agora }]
+      historico: [{ usuario: autor(), acao: 'fez o pedido', em: agora }]
     });
     Store.salvar(p);
     rascunho = null; enviando = false;
@@ -288,7 +290,7 @@
     if (await App.confirmar('Cancelar o pedido de ' + p.caixas + ' caixa(s) para ' + destinoNome(p.destino) + '?', 'SIM, CANCELAR', 'NÃO')) {
       const q = Store.pedido(id);
       if (!Regras.podeCancelar(q, 'fazenda')) { App.toast('O escritório começou este pedido agora. Fale com eles.', 'alerta'); App.render(); return; }
-      q.status = 'cancelado'; q.historico.push({ usuario: 'Fazenda ' + fz().nome, acao: 'cancelou o pedido', em: Store.agora() }); Store.salvar(q);
+      q.status = 'cancelado'; q.historico.push({ usuario: autor(), acao: 'cancelou o pedido', em: Store.agora() }); Store.salvar(q);
       App.toast('Pedido cancelado.'); App.ir('c_pedidos');
     }
   }

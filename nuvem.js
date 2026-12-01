@@ -76,7 +76,14 @@
   }
   const emailFazenda = id => id + DOMINIO_FAZENDA;
   const senhaFazenda = (id, pin) => 'cff' + pin + id;
-  function entrarFazenda(id, pin) { return entrar(emailFazenda(id), senhaFazenda(id, pin)); }
+  // Tenta a senha da fazenda; se não servir, tenta a senha mestra da equipe (login "suporte" da mesma fazenda).
+  async function entrarFazenda(id, pin) {
+    try { return await entrar(emailFazenda(id), senhaFazenda(id, pin)); }
+    catch (e) {
+      if (e.codigo !== 'senha' && e.codigo !== 'invalid_credentials') throw e;
+      return entrar(id + '.suporte' + DOMINIO_FAZENDA, senhaFazenda(id, pin));
+    }
+  }
   // Primeiro acesso do escritório: cria a senha (só funciona para e-mails autorizados).
   async function criarSenha(email, senha) {
     const r = await bruto('/auth/v1/signup', { method: 'POST', json: { email: String(email).trim().toLowerCase(), password: senha } });
