@@ -7,13 +7,32 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function modo() { return localStorage.getItem('cff_modo') || 'fazenda'; }
+  // Quem está logado decide a tela: fazenda (celular) ou escritório (painel).
+  function modo() {
+    const p = window.Nuvem && Nuvem.logado() ? Nuvem.perfil() : null;
+    if (p) return p.papel === 'escritorio' ? 'escritorio' : 'fazenda';
+    return localStorage.getItem('cff_modo') || 'fazenda';
+  }
   function setModo(m) { localStorage.setItem('cff_modo', m); estado.tela = null; render(); }
-  function sessao() { return Store.sessao() || {}; }
-  function setSessao(parcial) {
-    const s = Object.assign({}, sessao(), parcial);
-    Object.keys(s).forEach(k => s[k] == null && delete s[k]);
-    Store.setSessao(Object.keys(s).length ? s : null);
+  function sessao() {
+    const p = window.Nuvem && Nuvem.logado() ? Nuvem.perfil() : null;
+    return p ? { fazendaId: p.fazenda_id || null, usuario: p.nome } : {};
+  }
+  // Depois de um login bem-sucedido.
+  function entrou() {
+    const p = Nuvem.perfil();
+    Store.prepararUsuario(p.papel + ':' + (p.fazenda_id || p.email));
+    estado.tela = null;
+    try { history.replaceState({ tela: null, params: {} }, ''); } catch (e) { }
+    render(); window.scrollTo(0, 0);
+    Store.Sinc.agendar(0);
+  }
+  async function sair() {
+    const n = Store.pendentes();
+    if (n && !await confirmar('Ainda há ' + n + ' alteração(ões) que não chegaram ao servidor (sem sinal). Se sair agora, elas se perdem. Sair mesmo assim?', 'SAIR MESMO ASSIM', 'NÃO, ESPERAR')) return;
+    await Nuvem.sair();
+    Store.prepararUsuario(null);
+    estado.tela = null; render(); window.scrollTo(0, 0);
   }
   function fazenda(id) { return DADOS.fazendas.find(f => f.id === id) || null; }
 
@@ -53,7 +72,6 @@
   function render() {
     const m = modo();
     document.body.className = 'modo-' + m;
-    document.querySelectorAll('#demo [data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === m));
     if (!estado.tela || !telas[estado.tela] || !estado.tela.startsWith(m === 'fazenda' ? 'c_' : 'e_')) {
       estado.tela = m === 'fazenda' ? 'c_inicio' : 'e_fila'; estado.params = {};
     }
@@ -105,29 +123,30 @@
     return Regras.nomeArquivo({ placa: p.placa, fazenda: f.nome, destino: p.destino, nfs: p.nfs.map(n => n.numero), toneladas: p.toneladas });
   }
 
-  function aoVoltarSinal() {
-    let n = 0;
-    Store.pedidos().filter(p => p.pendenteSinal).forEach(p => { p.pendenteSinal = false; Store.salvar(p); Store.log(p.id, 'Sistema', 'pedido enviado ao voltar o sinal'); n++; });
-    if (n) { toast('✔ Sinal voltou. ' + n + ' pedido(s) enviado(s).', 'ok'); render(); }
+  // Mensagens amigáveis para erros do servidor.
+  function msgErro(e) {
+    if (!e) return 'Algo deu errado.';
+    if (e.codigo === 'rede' || e.status === 0) return 'Sem sinal de internet. Tente de novo quando tiver sinal.';
+    return e.message || 'Algo deu errado.';
   }
 
   function iniciar() {
-    Store.iniciar();
-    document.querySelectorAll('#demo [data-modo]').forEach(b => b.onclick = () => setModo(b.dataset.modo));
-    document.getElementById('demo-reset').onclick = async () => {
-      if (await confirmar('Apagar tudo o que foi feito no protótipo e voltar aos dados de exemplo?', 'SIM, REINICIAR', 'NÃO')) {
-        Store.resetar(); Store.setSessao(null); estado.tela = null; render(); toast('Dados de exemplo restaurados.');
-      }
-    };
-    window.addEventListener('online', aoVoltarSinal);
-    window.addEventListener('offline', () => toast('Sem sinal. Seus pedidos ficam guardados.', 'alerta'));
-    // Outra aba mudou os dados (ex.: escritório numa aba, fazenda na outra)
-    window.addEventListener('storage', e => { if (e.key === 'cff_pedidos') { render(); if (window.Campo) Campo.checarAviso(); } });
+    window.addEventListener('online', () => { toast('✔ Sinal voltou. Enviando o que ficou guardado…', 'ok'); Store.Sinc.agendar(0); });
+    window.addEventListener('offline', () => toast('Sem sinal. O que você fizer fica guardado e é enviado quando o sinal voltar.', 'alerta'));
+    window.addEventListener('cff-sincronizou', () => { renderSuave(); if (window.Campo) Campo.checarAviso(); });
+    window.addEventListener('cff-conflito', e => { toast('O pedido #' + e.detail + ' foi alterado por outra pessoa ao mesmo tempo. A tela mostra a versão mais nova; confira e refaça se precisar.', 'alerta'); renderSuave(); });
+    window.addEventListener('cff-saiu', () => { toast('Sua sessão terminou. Entre de novo.', 'alerta'); estado.tela = null; render(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.Sinc.agendar(0); });
+    // Outra aba do mesmo aparelho mudou os dados
+    window.addEventListener('storage', e => { if (e.key === 'cff_pedidos') { renderSuave(); if (window.Campo) Campo.checarAviso(); } });
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
     render();
     try { history.replaceState({ tela: estado.tela, params: estado.params }, ''); } catch (e) { }
-    if (navigator.onLine) aoVoltarSinal();
+    if (window.Nuvem && Nuvem.logado()) {
+      Store.Sinc.agendar(0);
+      Nuvem.carregarPerfil().then(() => render()).catch(e => { if (e.status === 403) { estado.tela = null; render(); } });
+    }
   }
 
-  window.App = { esc, modo, setModo, sessao, setSessao, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
+  window.App = { esc, modo, setModo, sessao, entrou, sair, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
 })();

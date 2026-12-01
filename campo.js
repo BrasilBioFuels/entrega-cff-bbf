@@ -19,7 +19,7 @@
       '<div><div class="c-tit">' + E(titulo) + '</div>' + (sub ? '<div class="c-sub">' + E(sub) + '</div>' : '') + '</div><img class="c-logo" src="logo-bbf.png" alt="Brasil BioFuels"></header>';
   }
   function pill(p) {
-    const s = p.pendenteSinal ? '<span class="pill p-sinal">📶 ESPERANDO SINAL</span>' : '';
+    const s = p.pendenteSinal || Store.ehTemp(p.id) ? '<span class="pill p-sinal">📶 ' + (navigator.onLine ? 'ENVIANDO…' : 'ESPERANDO SINAL') + '</span>' : '';
     return s + '<span class="pill ' + clsStatus[p.status] + '">' + icStatus[p.status] + ' ' + txtStatus[p.status] + '</span>';
   }
   function destinoNome(d) { return Regras.DESTINOS[d] ? Regras.DESTINOS[d].nome : d; }
@@ -45,6 +45,7 @@
       return '<header class="c-top c-top-logo"><img class="logo-g" src="logo-bbf.png" alt="Brasil BioFuels"><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">Toque no nome da sua fazenda</div></div></header>' +
         '<main class="c-body lista-faz">' +
         DADOS.fazendas.map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
+        '<button class="link-sair" onclick="App.setModo(\'escritorio\')">Sou do escritório</button>' +
         '</main>';
     }
     const f = App.fazenda(fazendaEscolhida);
@@ -60,28 +61,34 @@
   }
   function escolherFazenda(id) { fazendaEscolhida = id; pin = ''; App.render(); }
   function trocarFazenda() { fazendaEscolhida = null; pin = ''; App.render(); }
-  function tecla(k) {
+  let conferindo = false;
+  async function tecla(k) {
+    if (conferindo) return;
     if (k === 'x') pin = pin.slice(0, -1);
     else if (pin.length < 4) pin += k;
     if (pin.length === 4) {
       const f = App.fazenda(fazendaEscolhida);
-      if (pin === f.senha) {
-        App.setSessao({ fazendaId: f.id }); fazendaEscolhida = null; pin = '';
+      App.render();
+      conferindo = true;
+      document.getElementById('pin-msg').textContent = 'Conferindo a senha…';
+      try {
+        await Nuvem.entrarFazenda(f.id, pin);
+        fazendaEscolhida = null; pin = ''; conferindo = false;
         if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { } }
-        App.ir('c_inicio'); return;
+        App.entrou(); return;
+      } catch (e) {
+        conferindo = false; pin = ''; App.render();
+        const el = document.getElementById('pin'); if (el) el.classList.add('treme');
+        const msg = e.codigo === 'senha' || e.status === 400 ? 'Senha errada. Tente de novo.' : App.msgErro(e);
+        const m = document.getElementById('pin-msg'); if (m) m.textContent = msg;
+        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(200);
+        return;
       }
-      pin = ''; App.render();
-      const el = document.getElementById('pin'); el.classList.add('treme');
-      document.getElementById('pin-msg').textContent = 'Senha errada. Tente de novo.';
-      if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(200);
-      return;
     }
     App.render();
   }
   async function sair() {
-    if (await App.confirmar('Sair da fazenda ' + fz().nome + '? Vai precisar da senha para entrar de novo.', 'SIM, SAIR', 'NÃO')) {
-      App.setSessao({ fazendaId: null }); App.ir('c_inicio');
-    }
+    if (await App.confirmar('Sair da fazenda ' + fz().nome + '? Vai precisar da senha para entrar de novo.', 'SIM, SAIR', 'NÃO')) App.sair();
   }
 
   // ---------- AVISO DE DOCUMENTO PRONTO
@@ -266,7 +273,7 @@
     const varios = (App.fazenda(p.fazendaId) || { arrendatarios: [] }).arrendatarios.length > 1;
     const pode = Regras.podeCancelar(p, 'fazenda');
     const linha = (r, v) => '<div class="conf-linha estatica"><span>' + r + '</span><b>' + v + '</b></div>';
-    return topo('Pedido nº ' + p.id, '', 'App.ir(\'c_pedidos\')') + '<main class="c-body"><div class="cartao-pills grande">' + pill(p) + '</div>' +
+    return topo(Store.ehTemp(p.id) ? 'Pedido (enviando…)' : 'Pedido nº ' + p.id, '','App.ir(\'c_pedidos\')') + '<main class="c-body"><div class="cartao-pills grande">' + pill(p) + '</div>' +
       '<div class="conf">' + linha('Destino', destinoNome(p.destino)) + linha('Dia', App.dataCurta(p.data)) + linha(p.caixas + (p.caixas > 1 ? ' caixas' : ' caixa'), listaCaixasHtml(p.caixasLista || [], varios) + (varios ? '' : E((p.caixasLista[0] || {}).arrendatario || ''))) +
       linha('Toneladas', p.toneladas + ' t') + linha('Placa', p.placa ? E(p.placa) : 'a definir') + (p.nfs.length ? linha('Nota fiscal', p.nfs.map(n => E(n.numero)).join(', ')) : '') + '</div>' +
       (p.status === 'enviado' ? '<button class="btn btn-xl btn-amarelo" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})"><span class="ico">📄</span>VER DOCUMENTO</button>' : '') +

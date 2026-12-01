@@ -1,25 +1,39 @@
-// Armazenamento local do protótipo: pedidos/sessão em localStorage, PDFs em IndexedDB.
+// Armazenamento: cópia local (localStorage/IndexedDB) sincronizada com o servidor (Nuvem).
+// As telas leem e gravam sempre na cópia local, na hora; a sincronização roda por trás.
+// Sem login (só nos testes automáticos) tudo fica apenas no aparelho.
 (function () {
-  const K = { pedidos: 'cff_pedidos', seq: 'cff_seq', sessao: 'cff_sessao' };
+  const K = { pedidos: 'cff_pedidos', seq: 'cff_seq', sessao: 'cff_sessao', cursor: 'cff_cursor', alias: 'cff_alias', dono: 'cff_dono' };
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-  const agora = () => new Date().toISOString().slice(0, 19);
+  const agora = () => {
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+  };
   function diaISO(delta) {
     const d = new Date(); d.setDate(d.getDate() + (delta || 0));
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
+  const naNuvem = () => !!(window.Nuvem && Nuvem.logado());
+  const ehTemp = id => /^T/.test(String(id || ''));
 
   function pedidos() { return ler(K.pedidos, []); }
-  function pedido(id) { return pedidos().find(p => p.id === id) || null; }
-  function salvar(p) {
+  function resolver(id) { const a = ler(K.alias, {}); return a[id] || id; }
+  function pedido(id) { const r = resolver(id); return pedidos().find(p => p.id === r) || null; }
+  function gravarLocal(p, pendente) {
     const ps = pedidos();
     const i = ps.findIndex(x => x.id === p.id);
+    if (pendente) p._pendente = true;
     if (i >= 0) ps[i] = p; else ps.push(p);
     gravar(K.pedidos, ps);
+  }
+  function salvar(p) {
+    gravarLocal(p, naNuvem());
     window.dispatchEvent(new Event('cff-mudou'));
+    if (naNuvem()) Sinc.agendar();
     return p;
   }
   function novoId() {
+    if (naNuvem()) return 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const n = (ler(K.seq, 0) || 0) + 1;
     gravar(K.seq, n);
     return String(n).padStart(4, '0');
@@ -33,7 +47,7 @@
   function sessao() { return ler(K.sessao, null); }
   function setSessao(s) { if (s) gravar(K.sessao, s); else localStorage.removeItem(K.sessao); }
 
-  // ---- IndexedDB para PDFs
+  // ---- PDFs: cópia no aparelho (IndexedDB) + cofre no servidor
   let dbp = null;
   function db() {
     if (!dbp) dbp = new Promise((ok, erro) => {
@@ -44,18 +58,115 @@
     });
     return dbp;
   }
-  async function guardarPdf(blob) {
-    const buf = await blob.arrayBuffer();
-    const id = 'pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  async function cacheGravar(id, buf) {
     const d = await db();
     await new Promise((ok, erro) => { const t = d.transaction('pdfs', 'readwrite'); t.objectStore('pdfs').put(buf, id); t.oncomplete = ok; t.onerror = () => erro(t.error); });
-    return id;
   }
-  async function lerPdf(id) {
+  async function cacheLer(id) {
     const d = await db();
     return new Promise((ok, erro) => { const r = d.transaction('pdfs').objectStore('pdfs').get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => erro(r.error); });
   }
+  // Com login: sobe para a pasta da fazenda no cofre (fazendaId/arquivo.pdf). Sem login: só no aparelho.
+  async function guardarPdf(blob, fazendaId) {
+    const buf = await blob.arrayBuffer();
+    const rand = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    let id = 'pdf_' + rand;
+    if (naNuvem() && fazendaId) {
+      id = fazendaId + '/' + diaISO(0) + '_' + rand + '.pdf';
+      await Nuvem.subirPdf(id, new Blob([buf], { type: 'application/pdf' }));
+    }
+    await cacheGravar(id, buf);
+    return id;
+  }
+  async function lerPdf(id) {
+    const c = await cacheLer(id);
+    if (c) return c;
+    if (naNuvem() && id && id.indexOf('/') > 0) {
+      const buf = await Nuvem.baixarPdf(id);
+      try { await cacheGravar(id, buf); } catch (e) { }
+      return buf;
+    }
+    return null;
+  }
 
+  // ---- Sincronização com o servidor
+  const limpo = p => { const o = {}; Object.keys(p).forEach(k => { if (k[0] !== '_') o[k] = p[k]; }); return o; };
+  function deServidor(row) { return Object.assign({}, row.dados, { id: row.id, fazendaId: row.fazenda_id, _v: row.versao }); }
+  const Sinc = {
+    rodando: false, timer: null, ultimaFalha: false, intervalo: 5000,
+    agendar(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.rodar(), ms == null ? 300 : ms); },
+    async rodar() {
+      if (this.rodando) { this.agendar(1000); return; }
+      if (!naNuvem()) return;
+      this.rodando = true;
+      let mudou = false;
+      try {
+        mudou = (await this.empurrar()) || mudou;
+        mudou = (await this.puxar()) || mudou;
+        if (this.ultimaFalha) { this.ultimaFalha = false; window.dispatchEvent(new CustomEvent('cff-sinal', { detail: true })); }
+      } catch (e) {
+        if (!this.ultimaFalha) { this.ultimaFalha = true; window.dispatchEvent(new CustomEvent('cff-sinal', { detail: false })); }
+        console.warn('sincronização:', e.message);
+      } finally {
+        this.rodando = false;
+        if (mudou) window.dispatchEvent(new Event('cff-sincronizou'));
+        if (naNuvem()) this.agendar(document.hidden ? 30000 : this.intervalo);
+      }
+    },
+    async empurrar() {
+      let mudou = false;
+      for (const p of pedidos().filter(x => x._pendente)) {
+        const dados = limpo(p);
+        if (ehTemp(p.id)) {
+          dados.pendenteSinal = false;
+          const tempId = p.id; delete dados.id;
+          const row = await Nuvem.criarPedido(p.fazendaId, dados);
+          const novo = deServidor(row);
+          const ps = pedidos().filter(x => x.id !== tempId); ps.push(novo); gravar(K.pedidos, ps);
+          const a = ler(K.alias, {}); a[tempId] = novo.id; gravar(K.alias, a);
+          mudou = true;
+        } else {
+          const row = await Nuvem.atualizarPedido(p.id, p._v || 1, dados);
+          if (row) { gravarLocal(deServidor(row), false); }
+          else {
+            // Outra pessoa alterou antes: fica valendo a versão do servidor.
+            const s = await Nuvem.baixarPedido(p.id);
+            if (s) gravarLocal(deServidor(s), false);
+            window.dispatchEvent(new CustomEvent('cff-conflito', { detail: p.id }));
+          }
+          mudou = true;
+        }
+      }
+      return mudou;
+    },
+    async puxar() {
+      const cursor = ler(K.cursor, null);
+      const rows = await Nuvem.baixarPedidos(cursor);
+      if (!rows.length) return false;
+      const ps = pedidos();
+      let mudou = false, ult = cursor;
+      rows.forEach(row => {
+        if (!ult || row.atualizado_em > ult) ult = row.atualizado_em;
+        const i = ps.findIndex(x => x.id === row.id);
+        if (i >= 0 && ps[i]._pendente) return;           // alteração local ainda não enviada
+        if (i >= 0 && ps[i]._v === row.versao) return;   // já temos esta versão
+        const n = deServidor(row);
+        if (i >= 0) ps[i] = n; else ps.push(n);
+        mudou = true;
+      });
+      gravar(K.pedidos, ps); gravar(K.cursor, ult);
+      return mudou;
+    }
+  };
+  // Ao entrar com outro usuário, descarta a cópia local do anterior.
+  function prepararUsuario(chaveUsuario) {
+    if (ler(K.dono, null) === chaveUsuario) return;
+    [K.pedidos, K.seq, K.cursor, K.alias].forEach(k => localStorage.removeItem(k));
+    gravar(K.dono, chaveUsuario);
+  }
+  function pendentes() { return pedidos().filter(p => p._pendente).length; }
+
+  // ---- Dados de exemplo (só para os testes automáticos, sem login)
   function base(o) {
     return Object.assign({ placa: '', transportador: '', caixasLista: [], nfs: [], gtvs: [], historico: [], avisoLido: true, pendenteSinal: false, emAtendimento: o.status !== 'aguardando' }, o);
   }
@@ -73,7 +184,6 @@
     P.forEach(p => { p.id = novoId(); salvar(p); });
   }
   function resetar() { localStorage.removeItem(K.pedidos); localStorage.removeItem(K.seq); semear(); }
-  function iniciar() { if (!localStorage.getItem(K.pedidos)) semear(); }
 
-  window.Store = { pedidos, pedido, salvar, novoId, log, sessao, setSessao, guardarPdf, lerPdf, semear, resetar, iniciar, diaISO, agora };
+  window.Store = { pedidos, pedido, salvar, novoId, log, sessao, setSessao, guardarPdf, lerPdf, semear, resetar, diaISO, agora, Sinc, prepararUsuario, pendentes, ehTemp };
 })();

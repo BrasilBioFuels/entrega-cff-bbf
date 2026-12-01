@@ -24,14 +24,23 @@
   }
   function cab(sub) {
     return '<header class="e-top"><div class="e-marca"><img src="logo-bbf.png" alt="Brasil BioFuels"><div>Entrega de CFF BBF <span>Painel do escritório</span></div></div>' +
-      '<div class="e-acoes">' + (sub || '') + (usuario() ? '<span class="e-user">👤 ' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">trocar</button></span>' : '') + '</div></header>';
+      '<div class="e-acoes">' + (sub || '') + (usuario() ? '<span class="e-user">👤 ' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
   }
 
-  // ---------- ENTRADA
+  // ---------- ENTRADA (e-mail e senha de cada pessoa)
+  let primeiroAcesso = false;
   App.registrar('e_fila', () => {
     if (!usuario()) {
-      return cab() + '<main class="e-body e-login"><h2>Quem está usando o painel?</h2><p class="e-dica">No app final, cada pessoa terá e-mail e senha. Aqui, escolha um nome.</p>' +
-        DADOS.usuariosEscritorio.map(u => '<button class="btn btn-verde btn-m" onclick="Esc.entrar(\'' + E(u) + '\')">' + E(u) + '</button>').join('') + '</main>';
+      return cab() + '<main class="e-body e-login"><h2>' + (primeiroAcesso ? 'Primeiro acesso: crie sua senha' : 'Entrar no painel') + '</h2>' +
+        '<p class="e-dica">' + (primeiroAcesso ? 'Use o seu e-mail da empresa (precisa estar liberado pela logística). A senha precisa ter pelo menos 8 caracteres.' : 'Use o seu e-mail da empresa e a sua senha.') + '</p>' +
+        '<form class="e-form" onsubmit="event.preventDefault();Esc.entrar(this)">' +
+        '<label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
+        '<label>Senha<input name="senha" type="password" autocomplete="' + (primeiroAcesso ? 'new-password' : 'current-password') + '" minlength="' + (primeiroAcesso ? 8 : 1) + '" required></label>' +
+        (primeiroAcesso ? '<label>Repita a senha<input name="senha2" type="password" autocomplete="new-password" minlength="8" required></label>' : '') +
+        '<div id="e-login-msg" class="falta" hidden></div>' +
+        '<button class="btn btn-verde btn-m" type="submit">' + (primeiroAcesso ? 'CRIAR SENHA E ENTRAR' : 'ENTRAR') + '</button></form>' +
+        '<button class="link" onclick="Esc.alternarPrimeiro()">' + (primeiroAcesso ? '‹ Já tenho senha' : 'Primeiro acesso? Criar minha senha') + '</button>' +
+        '<p style="margin-top:22px"><button class="link" onclick="App.setModo(\'fazenda\')">Sou fazenda</button></p></main>';
     }
     const ps = filtrados();
     const polos = [...new Set(DADOS.fazendas.map(f => f.polo))];
@@ -68,8 +77,31 @@
       (p.status === 'enviado' ? '<div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + '</div>' : '') +
       (p.pendenteSinal ? '<div class="tk-docs">📶 aguardando sinal da fazenda</div>' : '') + '</button>';
   }
-  function entrar(u) { App.setSessao({ usuario: u }); App.render(); }
-  function sairUsuario() { App.setSessao({ usuario: null }); App.ir('e_fila'); }
+  function alternarPrimeiro() { primeiroAcesso = !primeiroAcesso; App.render(); }
+  async function entrar(form) {
+    const msg = document.getElementById('e-login-msg');
+    const mostrar = t => { msg.textContent = t; msg.hidden = !t; };
+    const email = form.email.value.trim(), senha = form.senha.value;
+    if (primeiroAcesso && senha !== form.senha2.value) { mostrar('As duas senhas não são iguais.'); return; }
+    const b = form.querySelector('button[type=submit]'); b.disabled = true; mostrar('');
+    try {
+      if (primeiroAcesso) {
+        const r = await Nuvem.criarSenha(email, senha);
+        if (r.confirmarEmail) { b.disabled = false; mostrar('Conta criada. Abra o e-mail de confirmação que o sistema enviou e depois entre com a sua senha.'); primeiroAcesso = false; return; }
+      } else await Nuvem.entrar(email, senha);
+      primeiroAcesso = false;
+      App.entrou();
+    } catch (e) {
+      b.disabled = false;
+      const m = String(e.message || '');
+      if (/autorizado|Database error saving new user/i.test(m)) mostrar('Este e-mail não está liberado. Peça para a logística liberar o seu acesso.');
+      else if (/already registered|already exists/i.test(m)) mostrar('Este e-mail já tem senha. Volte e use "Já tenho senha".');
+      else if (/not confirmed/i.test(m)) mostrar('Falta confirmar o e-mail. Abra o e-mail de confirmação que o sistema enviou.');
+      else if (e.codigo === 'senha' || e.codigo === 'invalid_credentials') mostrar('E-mail ou senha errados.');
+      else mostrar(App.msgErro(e));
+    }
+  }
+  async function sairUsuario() { if (await App.confirmar('Sair do painel?', 'SIM, SAIR', 'NÃO')) App.sair(); }
   function filtrar(k, v) { filtro[k] = v; App.render(); }
   let buscaT = null;
   function buscar(v) { filtro.busca = v; clearTimeout(buscaT); buscaT = setTimeout(() => { filtro._foco = true; App.render(); }, 250); }
@@ -177,7 +209,10 @@
         const p0 = Store.pedido(id);
         const dup = lido.numero && lista(p0, tipo).some(d => d.numero === lido.numero);
         if (dup && !await App.confirmar('A ' + tipo + ' ' + lido.numero + ' já está anexada. Anexar de novo?', 'SIM', 'NÃO')) continue;
-        const pdfId = await Store.guardarPdf(f);
+        let pdfId;
+        App.toast('Enviando o arquivo para o servidor…');
+        try { pdfId = await Store.guardarPdf(f, p0.fazendaId); }
+        catch (e) { recusados.push('"' + f.name + '" não foi enviado (' + App.msgErro(e) + ')'); continue; }
         editar(id, p => {
           lista(p, tipo).push({ pdfId, arquivo: f.name, numero: lido.numero || '', toneladas: tipo === 'NF' ? (lido.toneladas || null) : undefined, por: usuario(), em: Store.agora() });
         }, 'anexou ' + tipo + ' ' + (lido.numero || f.name));
@@ -185,7 +220,7 @@
         else App.toast('✔ ' + tipo + ' ' + lido.numero + ' anexada.', 'ok');
       }
     } finally { ocupado = false; }
-    if (recusados.length) App.toast(recusados.join('; ') + '. Anexe o PDF da ' + tipo + '.', 'erro');
+    if (recusados.length) App.toast(recusados.join('; ') + '.', 'erro');
   }
   async function previa(id) {
     try { Pdf.abrir(await Pdf.juntarPdfs(Store.pedido(id).nfs, Store.pedido(id).gtvs)); }
@@ -243,5 +278,5 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
-  window.Esc = { entrar, sairUsuario, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { entrar, alternarPrimeiro, sairUsuario, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();
