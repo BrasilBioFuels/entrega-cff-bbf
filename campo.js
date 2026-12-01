@@ -94,7 +94,7 @@
     sessionStorage.setItem('cff_avisados', JSON.stringify(jaAvisados.concat(ineditos.map(p => p.id))));
     if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200]);
     if ('Notification' in window && Notification.permission === 'granted') {
-      try { new Notification('Entrega de CFF BBF', { body: 'Documento pronto: ' + ineditos.map(p => (p.placa || '') + ' ' + destinoNome(p.destino)).join(', '), icon: 'icone-192.png' }); } catch (e) { }
+      try { new Notification('Entrega de CFF BBF', { body: 'Documento pronto: ' + ineditos.map(p => (p.placa || '') + ' ' + destinoNome(p.destino)).join(', '), icon: 'icone-bbf-192.png' }); } catch (e) { }
     }
   }
 

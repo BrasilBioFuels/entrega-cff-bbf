@@ -1,6 +1,6 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
-const VERSAO = 'cff-v4g';
-const ARQUIVOS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'logo-bbf.png', 'icone-192.png', 'icone-512.png',
+const VERSAO = 'cff-v5g';
+const ARQUIVOS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'logo-bbf.png', 'icone-bbf-192.png', 'icone-bbf-512.png',
   'regras.js', 'dados.js', 'store.js', 'pdf.js', 'app.js', 'campo.js', 'escritorio.js',
   'pdf-lib.min.js', 'xlsx.full.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
