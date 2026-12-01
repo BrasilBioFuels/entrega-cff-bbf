@@ -13,11 +13,19 @@
 
   function fz() { return App.fazenda(App.sessao().fazendaId); }
   function suporte() { return /^Suporte/.test(App.sessao().usuario || ''); }
-  function autor() { const f = fz(); return (suporte() ? 'Suporte BBF (Fazenda ' + f.nome + ')' : 'Fazenda ' + f.nome); }
+  function doEscritorio() { return !!App.sessao().escritorio; }
+  function autor() { const f = fz(); return doEscritorio() ? 'Escritório: ' + App.sessao().usuario + ' (Fazenda ' + f.nome + ')' : suporte() ? 'Suporte BBF (Fazenda ' + f.nome + ')' : 'Fazenda ' + f.nome; }
+  // Faixa fixa quando alguém do escritório está vendo como fazenda.
+  function faixaEscritorio() {
+    if (!doEscritorio()) return '';
+    const f = fz();
+    return '<div class="faixa-esc"><span>👤 ' + E(App.sessao().usuario) + (f ? ' · vendo como <b>Fazenda ' + E(f.nome) + '</b>' : ' · escolha uma fazenda') + '</span>' +
+      (f ? '<button onclick="App.entrarComoFazenda(null)">Trocar fazenda</button>' : '') + '<button onclick="App.voltarAoPainel()">‹ Voltar ao painel</button></div>';
+  }
   function meus() { const f = fz(); return Store.pedidos().filter(p => f && p.fazendaId === f.id).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')); }
   function novosDocs() { return meus().filter(p => p.status === 'enviado' && !p.avisoLido); }
   function topo(titulo, sub, voltar) {
-    return '<header class="c-top">' + (voltar ? '<button class="c-voltar" onclick="' + voltar + '" aria-label="Voltar">‹</button>' : '') +
+    return faixaEscritorio() + '<header class="c-top">' + (voltar ? '<button class="c-voltar" onclick="' + voltar + '" aria-label="Voltar">‹</button>' : '') +
       '<div><div class="c-tit">' + E(titulo) + '</div>' + (sub ? '<div class="c-sub">' + E(sub) + '</div>' : '') + '</div><img class="c-logo" src="logo-bbf.png" alt="Brasil BioFuels"></header>';
   }
   function pill(p) {
@@ -31,23 +39,23 @@
     const f = fz();
     if (!f) return telaLogin();
     const n = novosDocs().length;
-    return topo('Olá, Fazenda ' + f.nome, 'Polo ' + f.polo + (suporte() ? ' · SUPORTE BBF' : '')) +
+    return topo('Olá, Fazenda ' + f.nome, 'Polo ' + f.polo + (doEscritorio() ? ' · ESCRITÓRIO' : suporte() ? ' · SUPORTE BBF' : '')) +
       '<main class="c-body">' +
       (n ? '<button class="aviso" onclick="Campo.irDocs()">🔔 ' + (n === 1 ? 'Chegou 1 documento novo!' : 'Chegaram ' + n + ' documentos novos!') + ' <b>Toque para ver</b></button>' : '') +
       '<button class="btn btn-xl btn-verde" onclick="Campo.novoPedido()"><span class="ico">🚛</span>PEDIR CAMINHÃO</button>' +
       '<button class="btn btn-xl btn-amarelo" onclick="Campo.irDocs()"><span class="ico">📄</span>MEUS DOCUMENTOS' + (n ? '<span class="badge">' + n + ' novo' + (n > 1 ? 's' : '') + '</span>' : '') + '</button>' +
       '<button class="btn btn-xl btn-borda" onclick="App.ir(\'c_pedidos\')"><span class="ico">🕑</span>MEUS PEDIDOS</button>' +
-      '<button class="link-sair" onclick="Campo.sair()">Sair desta fazenda</button>' +
+      '<button class="link-sair" onclick="Campo.sair()">' + (doEscritorio() ? 'Voltar ao painel do escritório' : 'Sair desta fazenda') + '</button>' +
       '</main>';
   });
   App.registrar('c_inicio:depois', () => { if (fz()) checarAviso(); });
 
   function telaLogin() {
     if (!fazendaEscolhida) {
-      return '<header class="c-top c-top-logo"><img class="logo-g" src="logo-bbf.png" alt="Brasil BioFuels"><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">Toque no nome da sua fazenda</div></div></header>' +
+      return faixaEscritorio() + '<header class="c-top c-top-logo"><img class="logo-g" src="logo-bbf.png" alt="Brasil BioFuels"><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">' + (doEscritorio() ? 'Escolha a fazenda (sem senha: você já entrou pelo escritório)' : 'Toque no nome da sua fazenda') + '</div></div></header>' +
         '<main class="c-body lista-faz">' +
         DADOS.fazendas.map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
-        '<button class="link-sair" onclick="App.setModo(\'escritorio\')">Sou do escritório</button>' +
+        (doEscritorio() ? '' : '<button class="link-sair" onclick="App.setModo(\'escritorio\')">Sou do escritório</button>') +
         '</main>';
     }
     const f = App.fazenda(fazendaEscolhida);
@@ -61,7 +69,7 @@
       '<main class="c-body"><div id="pin" class="pin">' + dots + '</div><div id="pin-msg" class="pin-msg"></div><div class="teclado">' + teclas + '</div>' +
       '<button class="link-sair" onclick="Campo.trocarFazenda()">Não é esta fazenda? Trocar</button></main>';
   }
-  function escolherFazenda(id) { fazendaEscolhida = id; pin = ''; App.render(); }
+  function escolherFazenda(id) { if (doEscritorio()) { App.entrarComoFazenda(id); return; } fazendaEscolhida = id; pin = ''; App.render(); }
   function trocarFazenda() { fazendaEscolhida = null; pin = ''; App.render(); }
   let conferindo = false;
   async function tecla(k) {
@@ -90,12 +98,13 @@
     App.render();
   }
   async function sair() {
+    if (doEscritorio()) { App.voltarAoPainel(); return; }
     if (await App.confirmar('Sair da fazenda ' + fz().nome + '? Vai precisar da senha para entrar de novo.', 'SIM, SAIR', 'NÃO')) App.sair();
   }
 
   // ---------- AVISO DE DOCUMENTO PRONTO
   function checarAviso() {
-    if (App.modo() !== 'fazenda' || !fz()) return;
+    if (App.modo() !== 'fazenda' || !fz() || doEscritorio()) return;
     const novos = novosDocs();
     const jaAvisados = JSON.parse(sessionStorage.getItem('cff_avisados') || '[]');
     const ineditos = novos.filter(p => jaAvisados.indexOf(p.id) < 0);
@@ -250,7 +259,7 @@
   App.registrar('c_ok', ({ id }) => {
     const p = Store.pedido(id); if (!p) return '';
     const sinal = p.pendenteSinal;
-    return '<main id="c-ok" class="c-body c-ok trava"><div class="ok-ico ' + (sinal ? 'ok-sinal' : '') + '">' + (sinal ? '📶' : '✔') + '</div>' +
+    return faixaEscritorio() + '<main id="c-ok" class="c-body c-ok trava"><div class="ok-ico ' + (sinal ? 'ok-sinal' : '') + '">' + (sinal ? '📶' : '✔') + '</div>' +
       '<div class="ok-tit">' + (sinal ? 'Pedido guardado!' : 'Pedido enviado!') + '</div>' +
       '<p class="ok-txt">' + (sinal ? 'Você está sem sinal. O pedido vai sozinho assim que o sinal voltar. Não precisa pedir de novo.' : 'O escritório já recebeu. Quando a nota e a GTV ficarem prontas, você recebe um aviso.') + '</p>' +
       '<div class="ok-res">' + destinoNome(p.destino) + ' · ' + App.dataCurta(p.data) + ' · ' + p.caixas + ' caixa' + (p.caixas > 1 ? 's' : '') + ' · ' + p.toneladas + ' t</div>' +
@@ -309,7 +318,7 @@
   App.registrar('c_doc', ({ id }) => {
     const p = Store.pedido(id);
     if (!p || p.status !== 'enviado') return topo('Documento', '', 'App.ir(\'c_docs\')') + '<main class="c-body"><div class="vazio">Documento não disponível.</div></main>';
-    if (!p.avisoLido) { p.avisoLido = true; Store.salvar(p); }
+    if (!p.avisoLido && !doEscritorio()) { p.avisoLido = true; Store.salvar(p); }   // escritório olhando não "lê" pela fazenda
     const f = App.fazenda(p.fazendaId);
     return topo('Documento do caminhão', p.placa, 'App.ir(\'c_docs\')') + '<main class="c-body">' +
       '<div class="doc-card"><b>📄 NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' + GTV ' + p.gtvs.map(n => E(n.numero)).join(', ') + '</b><br>' + E(f.nome) + ' → ' + destinoNome(p.destino) + ' · ' + p.toneladas + ' t<div class="doc-nome">' + E(App.nomeArquivoDe(p)) + '</div></div>' +

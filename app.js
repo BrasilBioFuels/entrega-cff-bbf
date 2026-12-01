@@ -8,16 +8,26 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   // Quem está logado decide a tela: fazenda (celular) ou escritório (painel).
+  // Escritório pode "ver como fazenda": usa as telas da fazenda sem senha (já está logado com e-mail).
+  // cff_ver_como = { fazendaId } (fazenda escolhida) ou { fazendaId: null } (escolhendo na lista).
+  function verComo() { try { return JSON.parse(localStorage.getItem('cff_ver_como')); } catch (e) { return null; } }
   function modo() {
     const p = window.Nuvem && Nuvem.logado() ? Nuvem.perfil() : null;
-    if (p) return p.papel === 'escritorio' ? 'escritorio' : 'fazenda';
+    if (p) return p.papel === 'escritorio' ? (verComo() ? 'fazenda' : 'escritorio') : 'fazenda';
     return localStorage.getItem('cff_modo') || 'fazenda';
   }
   function setModo(m) { localStorage.setItem('cff_modo', m); estado.tela = null; render(); }
   function sessao() {
     const p = window.Nuvem && Nuvem.logado() ? Nuvem.perfil() : null;
-    return p ? { fazendaId: p.fazenda_id || null, usuario: p.nome } : {};
+    if (!p) return {};
+    if (p.papel === 'escritorio') { const v = verComo(); return { fazendaId: v ? v.fazendaId : null, usuario: p.nome, escritorio: true }; }
+    return { fazendaId: p.fazenda_id || null, usuario: p.nome };
   }
+  function entrarComoFazenda(id) {
+    localStorage.setItem('cff_ver_como', JSON.stringify({ fazendaId: id || null }));
+    estado.tela = null; render(); window.scrollTo(0, 0);
+  }
+  function voltarAoPainel() { localStorage.removeItem('cff_ver_como'); estado.tela = null; render(); window.scrollTo(0, 0); }
   // Depois de um login bem-sucedido.
   function entrou() {
     const p = Nuvem.perfil();
@@ -31,6 +41,7 @@
     const n = Store.pendentes();
     if (n && !await confirmar('Ainda há ' + n + ' alteração(ões) que não chegaram ao servidor (sem sinal). Se sair agora, elas se perdem. Sair mesmo assim?', 'SAIR MESMO ASSIM', 'NÃO, ESPERAR')) return;
     await Nuvem.sair();
+    localStorage.removeItem('cff_ver_como');
     Store.prepararUsuario(null);
     estado.tela = null; render(); window.scrollTo(0, 0);
   }
@@ -148,5 +159,5 @@
     }
   }
 
-  window.App = { esc, modo, setModo, sessao, entrou, sair, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
+  window.App = { esc, modo, setModo, sessao, entrou, sair, entrarComoFazenda, voltarAoPainel, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
 })();

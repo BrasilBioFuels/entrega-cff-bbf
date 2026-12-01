@@ -24,7 +24,7 @@
   }
   function cab(sub) {
     return '<header class="e-top"><div class="e-marca"><img src="logo-bbf.png" alt="Brasil BioFuels"><div>Entrega de CFF BBF <span>Painel do escritório</span></div></div>' +
-      '<div class="e-acoes">' + (sub || '') + (usuario() ? '<span class="e-user">👤 ' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
+      '<div class="e-acoes">' + (sub || '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>' : '') + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
   }
 
   // ---------- ENTRADA (e-mail e senha de cada pessoa)
