@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d5e36">
+<title>Entrega de CFF BBF</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="demo" class="demo">
+  <span class="demo-t">PROTÓTIPO · Ver como:</span>
+  <button data-modo="fazenda">Fazenda</button>
+  <button data-modo="escritorio">Escritório</button>
+  <button id="demo-reset" class="demo-reset" title="Volta os dados de exemplo ao início">↺ Reiniciar dados</button>
+</div>
+<div id="app"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="modal" class="modal" hidden></div>
+
+<script src="regras.js"></script>
+<script src="dados.js"></script>
+<script src="store.js"></script>
+<script src="pdf-lib.min.js"></script>
+<script src="xlsx.full.min.js" defer></script>
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+<script src="campo.js"></script>
+<script src="escritorio.js"></script>
+<script>App.iniciar();</script>
+</body>
+</html>

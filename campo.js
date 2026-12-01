@@ -1,0 +1,329 @@
+// Telas da fazenda (celular). Uma pergunta por tela, botões grandes, quase nada digitado.
+(function () {
+  const E = App.esc;
+  const MAX_CAIXAS = Regras.MAX_CAIXAS;
+  let rascunho = null;      // pedido em montagem
+  let pin = '';             // senha sendo digitada
+  let fazendaEscolhida = null;
+  let enviando = false;
+
+  const icStatus = { aguardando: '⏳', documentos: '📎', pronto: '📎', enviado: '✔', cancelado: '✖' };
+  const txtStatus = { aguardando: 'AGUARDANDO', documentos: 'EM ANDAMENTO', pronto: 'EM ANDAMENTO', enviado: 'DOCUMENTO PRONTO', cancelado: 'CANCELADO' };
+  const clsStatus = { aguardando: 'p-esp', documentos: 'p-and', pronto: 'p-and', enviado: 'p-ok', cancelado: 'p-can' };
+
+  function fz() { return App.fazenda(App.sessao().fazendaId); }
+  function meus() { const f = fz(); return Store.pedidos().filter(p => f && p.fazendaId === f.id).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')); }
+  function novosDocs() { return meus().filter(p => p.status === 'enviado' && !p.avisoLido); }
+  function topo(titulo, sub, voltar) {
+    return '<header class="c-top">' + (voltar ? '<button class="c-voltar" onclick="' + voltar + '" aria-label="Voltar">‹</button>' : '') +
+      '<div><div class="c-tit">' + E(titulo) + '</div>' + (sub ? '<div class="c-sub">' + E(sub) + '</div>' : '') + '</div></header>';
+  }
+  function pill(p) {
+    const s = p.pendenteSinal ? '<span class="pill p-sinal">📶 ESPERANDO SINAL</span>' : '';
+    return s + '<span class="pill ' + clsStatus[p.status] + '">' + icStatus[p.status] + ' ' + txtStatus[p.status] + '</span>';
+  }
+  function destinoNome(d) { return Regras.DESTINOS[d] ? Regras.DESTINOS[d].nome : d; }
+
+  // ---------- LOGIN
+  App.registrar('c_inicio', () => {
+    const f = fz();
+    if (!f) return telaLogin();
+    const n = novosDocs().length;
+    return topo('Olá, Fazenda ' + f.nome, 'Polo ' + f.polo) +
+      '<main class="c-body">' +
+      (n ? '<button class="aviso" onclick="Campo.irDocs()">🔔 ' + (n === 1 ? 'Chegou 1 documento novo!' : 'Chegaram ' + n + ' documentos novos!') + ' <b>Toque para ver</b></button>' : '') +
+      '<button class="btn btn-xl btn-verde" onclick="Campo.novoPedido()"><span class="ico">🚛</span>PEDIR CAMINHÃO</button>' +
+      '<button class="btn btn-xl btn-amarelo" onclick="Campo.irDocs()"><span class="ico">📄</span>MEUS DOCUMENTOS' + (n ? '<span class="badge">' + n + ' novo' + (n > 1 ? 's' : '') + '</span>' : '') + '</button>' +
+      '<button class="btn btn-xl btn-borda" onclick="App.ir(\'c_pedidos\')"><span class="ico">🕑</span>MEUS PEDIDOS</button>' +
+      '<button class="link-sair" onclick="Campo.sair()">Sair desta fazenda</button>' +
+      '</main>';
+  });
+  App.registrar('c_inicio:depois', () => { if (fz()) checarAviso(); });
+
+  function telaLogin() {
+    if (!fazendaEscolhida) {
+      return '<header class="c-top c-top-logo"><div class="logo">🚛</div><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">Toque no nome da sua fazenda</div></div></header>' +
+        '<main class="c-body lista-faz">' +
+        DADOS.fazendas.map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
+        '</main>';
+    }
+    const f = App.fazenda(fazendaEscolhida);
+    let dots = ''; for (let i = 0; i < 4; i++) dots += '<i class="' + (i < pin.length ? 'on' : '') + '"></i>';
+    let teclas = ''; ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'apagar', '0', ''].forEach(k => {
+      if (k === '') teclas += '<span></span>';
+      else if (k === 'apagar') teclas += '<button class="tecla tecla-apagar" onclick="Campo.tecla(\'x\')" aria-label="Apagar">⌫</button>';
+      else teclas += '<button class="tecla" onclick="Campo.tecla(\'' + k + '\')">' + k + '</button>';
+    });
+    return topo('Fazenda ' + f.nome, 'Digite a senha de 4 números', 'Campo.trocarFazenda()') +
+      '<main class="c-body"><div id="pin" class="pin">' + dots + '</div><div id="pin-msg" class="pin-msg"></div><div class="teclado">' + teclas + '</div>' +
+      '<button class="link-sair" onclick="Campo.trocarFazenda()">Não é esta fazenda? Trocar</button></main>';
+  }
+  function escolherFazenda(id) { fazendaEscolhida = id; pin = ''; App.render(); }
+  function trocarFazenda() { fazendaEscolhida = null; pin = ''; App.render(); }
+  function tecla(k) {
+    if (k === 'x') pin = pin.slice(0, -1);
+    else if (pin.length < 4) pin += k;
+    if (pin.length === 4) {
+      const f = App.fazenda(fazendaEscolhida);
+      if (pin === f.senha) {
+        App.setSessao({ fazendaId: f.id }); fazendaEscolhida = null; pin = '';
+        if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { } }
+        App.ir('c_inicio'); return;
+      }
+      pin = ''; App.render();
+      const el = document.getElementById('pin'); el.classList.add('treme');
+      document.getElementById('pin-msg').textContent = 'Senha errada. Tente de novo.';
+      if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(200);
+      return;
+    }
+    App.render();
+  }
+  async function sair() {
+    if (await App.confirmar('Sair da fazenda ' + fz().nome + '? Vai precisar da senha para entrar de novo.', 'SIM, SAIR', 'NÃO')) {
+      App.setSessao({ fazendaId: null }); App.ir('c_inicio');
+    }
+  }
+
+  // ---------- AVISO DE DOCUMENTO PRONTO
+  function checarAviso() {
+    if (App.modo() !== 'fazenda' || !fz()) return;
+    const novos = novosDocs();
+    const jaAvisados = JSON.parse(sessionStorage.getItem('cff_avisados') || '[]');
+    const ineditos = novos.filter(p => jaAvisados.indexOf(p.id) < 0);
+    if (!ineditos.length) return;
+    sessionStorage.setItem('cff_avisados', JSON.stringify(jaAvisados.concat(ineditos.map(p => p.id))));
+    if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200]);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('Entrega de CFF BBF', { body: 'Documento pronto: ' + ineditos.map(p => (p.placa || '') + ' ' + destinoNome(p.destino)).join(', '), icon: 'icone-192.png' }); } catch (e) { }
+    }
+  }
+
+  // ---------- PEDIDO
+  function novoPedido() {
+    const f = fz();
+    rascunho = { destino: null, data: null, caixasLista: [], toneladas: 0, tonManual: false, placa: '', outroDia: false };
+    enviando = false;
+    App.ir('c_p1');
+  }
+  function total() { return rascunho.caixasLista.length; }
+  function caixasProntas() { return total() >= 1 && rascunho.caixasLista.every(c => c.arrendatario); }
+  function listaCaixasHtml(lista, varios) {
+    return lista.map((c, i) => '<div class="cx-res"><b>Caixa ' + (i + 1) + '</b>' + (varios ? ' · ' + E(c.arrendatario) : '') + (c.numero ? ' · nº ' + E(c.numero) : '') + '</div>').join('');
+  }
+  function dots(n) { let s = '<div class="dots">'; for (let i = 1; i <= 4; i++) s += '<i class="' + (i <= n ? 'on' : '') + '"></i>'; return s + '</div>'; }
+  function guard() { if (!rascunho) { App.ir('c_inicio'); return true; } return false; }
+
+  App.registrar('c_p1', () => {
+    if (!rascunho) { setTimeout(() => App.ir('c_inicio')); return ''; }
+    const r = rascunho;
+    const dia = (iso, rot) => '<button class="btn btn-dia ' + (r.data === iso ? 'sel' : '') + '" onclick="Campo.setData(\'' + iso + '\')">' + rot + '</button>';
+    let outros = '';
+    if (r.outroDia) { for (let i = 2; i <= 7; i++) { const iso = Store.diaISO(i); outros += dia(iso, App.dataCurta(iso)); } }
+    const outroSel = r.data && r.data !== Store.diaISO(0) && r.data !== Store.diaISO(1);
+    return topo('Pedir caminhão', 'Passo 1 de 4', 'Campo.cancelarRascunho()') + '<main class="c-body">' + dots(1) +
+      '<div class="pergunta">Para onde vai?</div>' +
+      ['acara', 'concordia'].map(d => '<button class="btn btn-xl btn-opcao ' + (r.destino === d ? 'sel' : '') + '" onclick="Campo.setDestino(\'' + d + '\')"><span class="ico">🏭</span>' + destinoNome(d).toUpperCase() + (r.destino === d ? '<span class="check">✔</span>' : '') + '</button>').join('') +
+      '<div class="pergunta">Quando?</div><div class="dias">' + dia(Store.diaISO(0), 'HOJE') + dia(Store.diaISO(1), 'AMANHÃ') +
+      '<button class="btn btn-dia ' + (outroSel || r.outroDia ? 'sel-leve' : '') + '" onclick="Campo.outroDia()">OUTRO DIA</button></div>' +
+      (outros ? '<div class="dias dias-outros">' + outros + '</div>' : '') +
+      '<button class="btn btn-verde btn-seguir" ' + (r.destino && r.data ? '' : 'disabled') + ' onclick="App.ir(\'c_p2\')">CONTINUAR ➜</button>' +
+      (r.destino && r.data ? '' : '<div class="dica">Escolha o destino e o dia para continuar</div>') + '</main>';
+  });
+  function setDestino(d) { rascunho.destino = d; if (!rascunho.tonManual) rascunho.toneladas = Regras.calcToneladas(d, total()); App.render(); }
+  function setData(iso) { rascunho.data = iso; App.render(); }
+  function outroDia() { rascunho.outroDia = !rascunho.outroDia; App.render(); }
+  async function cancelarRascunho() {
+    if (total() === 0 && !rascunho.destino) { rascunho = null; App.ir('c_inicio'); return; }
+    if (await App.confirmar('Desistir deste pedido? Nada será enviado.', 'SIM, DESISTIR', 'NÃO, CONTINUAR')) { rascunho = null; App.ir('c_inicio'); }
+  }
+
+  App.registrar('c_p2', () => {
+    if (!rascunho) { setTimeout(() => App.ir('c_inicio')); return ''; }
+    const f = fz(), r = rascunho, t = total();
+    const varios = f.arrendatarios.length > 1;
+    let qtd = '<div class="qtd">';
+    for (let n = 1; n <= MAX_CAIXAS; n++) qtd += '<button class="btn btn-qtd ' + (t === n ? 'sel' : '') + '" onclick="Campo.setQtd(' + n + ')">' + n + '<small>caixa' + (n > 1 ? 's' : '') + '</small></button>';
+    qtd += '</div>';
+    const cards = r.caixasLista.map((c, i) => '<div class="cx-card"><div class="cx-tit">📦 CAIXA ' + (i + 1) + '</div>' +
+      (varios ? '<label class="cx-lbl"><span>De quem é?</span><select class="cx-sel' + (c.arrendatario ? '' : ' vazio') + '" onchange="Campo.setArr(' + i + ',this.value)"><option value="">— toque para escolher —</option>' +
+        f.arrendatarios.map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select></label>' : '') +
+      '<label class="cx-lbl"><span>Número da caixa <span class="opc">opcional</span></span><input class="cx-num" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="ex.: 112388" value="' + E(c.numero) + '" oninput="Campo.setNum(' + i + ',this.value)"></label></div>').join('');
+    const falta = t && !caixasProntas();
+    return topo('Pedir caminhão', 'Passo 2 de 4', 'App.ir(\'c_p1\')') + '<main class="c-body">' + dots(2) +
+      '<div class="pergunta">Quais caixas vão neste caminhão?</div><div class="dica-sub">Escolha de 1 a ' + MAX_CAIXAS + ' caixas' + (varios ? ' e de quem é cada uma' : '') + '.</div>' + qtd + cards +
+      (!varios && t ? '<div class="dica-sub" style="text-align:center">Arrendatário: ' + E(f.arrendatarios[0]) + '</div>' : '') +
+      '<button id="p2-seguir" class="btn btn-verde btn-seguir" ' + (caixasProntas() ? '' : 'disabled') + ' onclick="Campo.p2Seguir()">' + (!t ? 'ESCOLHA AS CAIXAS' : falta ? 'ESCOLHA DE QUEM É CADA CAIXA' : 'CONTINUAR ➜') + '</button></main>';
+  });
+  function setQtd(n) {
+    const f = fz(), l = rascunho.caixasLista;
+    while (l.length < n) l.push({ arrendatario: f.arrendatarios.length === 1 ? f.arrendatarios[0] : '', numero: '' });
+    l.length = Math.min(n, MAX_CAIXAS);
+    rascunho.tonManual = false;
+    rascunho.toneladas = Regras.calcToneladas(rascunho.destino, total());
+    App.render();
+  }
+  function setArr(i, v) { rascunho.caixasLista[i].arrendatario = v; App.render(); }
+  function setNum(i, v) { rascunho.caixasLista[i].numero = String(v).trim(); }
+  function p2Seguir() {
+    if (!caixasProntas()) { App.toast(total() ? 'Escolha de quem é cada caixa.' : 'Escolha quantas caixas.', 'alerta'); return; }
+    App.ir('c_p3');
+  }
+
+  App.registrar('c_p3', () => {
+    if (!rascunho) { setTimeout(() => App.ir('c_inicio')); return ''; }
+    const r = rascunho, t = total(), tpc = Regras.TON_POR_CAIXA[r.destino];
+    return topo('Pedir caminhão', 'Passo 3 de 4', 'App.ir(\'c_p2\')') + '<main class="c-body">' + dots(3) +
+      '<div class="pergunta">Quantas toneladas?</div>' +
+      '<div class="contador contador-g"><span class="cont-ctrl"><button class="cbtn" onclick="Campo.ton(-1)" ' + (r.toneladas > 1 ? '' : 'disabled') + ' aria-label="Menos">−</button><b class="cont-n">' + r.toneladas + ' t</b><button class="cbtn" onclick="Campo.ton(1)" aria-label="Mais">+</button></span></div>' +
+      '<div class="dica-sub" style="text-align:center">' + (r.tonManual ? 'Você ajustou. Padrão: ' + Regras.calcToneladas(r.destino, t) + ' t <button class="link" onclick="Campo.tonPadrao()">voltar ao padrão</button>' : t + ' caixa' + (t > 1 ? 's' : '') + ' × ' + tpc + ' t (' + destinoNome(r.destino) + '). Ajuste se precisar.') + '</div>' +
+      '<div class="pergunta">Placa do caminhão <span class="obrig">obrigatória</span></div>' +
+      '<input id="placa" class="inp-placa" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC-1D23" value="' + E(r.placa) + '" oninput="Campo.setPlaca(this.value)" onkeydown="if(event.key===\'Enter\')Campo.p3Seguir()">' +
+      '<div id="placa-msg" class="placa-msg">' + msgPlaca(r.placa) + '</div>' +
+      '<button id="p3-seguir" class="btn btn-verde btn-seguir" ' + (Regras.placaValida(r.placa) ? '' : 'disabled') + ' onclick="Campo.p3Seguir()">CONTINUAR ➜</button></main>';
+  });
+  function msgPlaca(v) {
+    const n = Regras.normalizaPlaca(v);
+    if (!n) return 'A placa é necessária para emitir a GTV. Ex.: ABC-1D23 ou ABC-1234';
+    if (Regras.placaValida(n)) return '<span class="ok-txt-v">✔ Placa ' + E(n) + '</span>';
+    return 'Confira a placa: 3 letras e 4 números/letras. Ex.: ABC-1D23';
+  }
+  function ton(d) { rascunho.toneladas = Math.max(1, rascunho.toneladas + d); rascunho.tonManual = rascunho.toneladas !== Regras.calcToneladas(rascunho.destino, total()); App.render(); }
+  function tonPadrao() { rascunho.tonManual = false; rascunho.toneladas = Regras.calcToneladas(rascunho.destino, total()); App.render(); }
+  function setPlaca(v) {
+    rascunho.placa = v.toUpperCase();
+    const b = document.getElementById('p3-seguir'); if (b) b.disabled = !Regras.placaValida(rascunho.placa);
+    const m = document.getElementById('placa-msg'); if (m) m.innerHTML = msgPlaca(rascunho.placa);
+  }
+  function p3Seguir() {
+    if (!Regras.placaValida(rascunho.placa)) { App.toast('Digite a placa do caminhão para continuar.', 'alerta'); return; }
+    rascunho.placa = Regras.normalizaPlaca(rascunho.placa);
+    App.ir('c_p4');
+  }
+
+  App.registrar('c_p4', () => {
+    if (!rascunho) { setTimeout(() => App.ir('c_inicio')); return ''; }
+    const r = rascunho, t = total();
+    const varios = fz().arrendatarios.length > 1;
+    const placa = Regras.normalizaPlaca(r.placa);
+    const linha = (rot, val, volta) => '<button class="conf-linha" onclick="App.ir(\'' + volta + '\')"><span>' + rot + '</span><b>' + val + '</b><i>✎</i></button>';
+    return topo('Confira o pedido', 'Passo 4 de 4', 'App.ir(\'c_p3\')') + '<main class="c-body">' + dots(4) +
+      '<div class="conf">' + linha('Destino', destinoNome(r.destino), 'c_p1') + linha('Dia', App.dataCurta(r.data), 'c_p1') +
+      linha(t + (t > 1 ? ' caixas' : ' caixa'), listaCaixasHtml(r.caixasLista, varios) + (varios ? '' : E(fz().arrendatarios[0])), 'c_p2') +
+      linha('Toneladas', r.toneladas + ' t', 'c_p3') + linha('Placa', E(placa), 'c_p3') + '</div>' +
+      '<div class="dica-sub" style="text-align:center">Algo errado? Toque na linha para corrigir.</div>' +
+      '<button id="btn-enviar" class="btn btn-xl btn-verde" onclick="Campo.enviar()"><span class="ico">✔</span>ENVIAR PEDIDO</button></main>';
+  });
+
+  async function enviar() {
+    if (enviando || !rascunho) return;
+    if (!Regras.placaValida(rascunho.placa)) { App.toast('Falta a placa do caminhão.', 'alerta'); App.ir('c_p3'); return; }
+    enviando = true;
+    const b = document.getElementById('btn-enviar'); if (b) { b.disabled = true; b.innerHTML = 'ENVIANDO…'; }
+    const f = fz(), r = rascunho;
+    if (!caixasProntas()) { enviando = false; App.toast('Confira as caixas.', 'alerta'); App.ir('c_p2'); return; }
+    const caixasLista = r.caixasLista.slice(0, MAX_CAIXAS).map(c => ({ arrendatario: c.arrendatario, numero: String(c.numero || '').trim() }));
+    const novo = { fazendaId: f.id, destino: r.destino, data: r.data, caixasLista, caixas: caixasLista.length, toneladas: r.toneladas };
+    if (Regras.pedidoDuplicado(novo, Store.pedidos())) {
+      const sim = await App.confirmar('Você já pediu um caminhão igual para ' + App.dataCurta(r.data) + ' (' + destinoNome(r.destino) + ', ' + novo.caixas + ' caixas). Pedir OUTRO caminhão?', 'SIM, É OUTRO CAMINHÃO', 'NÃO, FOI ENGANO');
+      if (!sim) { enviando = false; rascunho = null; App.ir('c_pedidos'); return; }
+    }
+    const agora = Store.agora();
+    const p = Object.assign(novo, {
+      id: Store.novoId(), placa: Regras.normalizaPlaca(r.placa), transportador: '', nfs: [], gtvs: [],
+      status: 'aguardando', emAtendimento: false, criadoEm: agora, avisoLido: true, pendenteSinal: !navigator.onLine,
+      historico: [{ usuario: 'Fazenda ' + f.nome, acao: 'fez o pedido', em: agora }]
+    });
+    Store.salvar(p);
+    rascunho = null; enviando = false;
+    App.ir('c_ok', { id: p.id });
+  }
+
+  App.registrar('c_ok', ({ id }) => {
+    const p = Store.pedido(id); if (!p) return '';
+    const sinal = p.pendenteSinal;
+    return '<main id="c-ok" class="c-body c-ok trava"><div class="ok-ico ' + (sinal ? 'ok-sinal' : '') + '">' + (sinal ? '📶' : '✔') + '</div>' +
+      '<div class="ok-tit">' + (sinal ? 'Pedido guardado!' : 'Pedido enviado!') + '</div>' +
+      '<p class="ok-txt">' + (sinal ? 'Você está sem sinal. O pedido vai sozinho assim que o sinal voltar. Não precisa pedir de novo.' : 'O escritório já recebeu. Quando a nota e a GTV ficarem prontas, você recebe um aviso.') + '</p>' +
+      '<div class="ok-res">' + destinoNome(p.destino) + ' · ' + App.dataCurta(p.data) + ' · ' + p.caixas + ' caixa' + (p.caixas > 1 ? 's' : '') + ' · ' + p.toneladas + ' t</div>' +
+      '<button class="btn btn-xl btn-verde" onclick="App.ir(\'c_inicio\')"><span class="ico">🏠</span>VOLTAR AO INÍCIO</button>' +
+      '<button class="btn btn-borda btn-m" onclick="Campo.novoPedido()">🚛 Pedir outro caminhão</button></main>';
+  });
+
+  App.registrar('c_ok:depois', () => { setTimeout(() => { const m = document.getElementById('c-ok'); if (m) m.classList.remove('trava'); }, 800); });
+
+  // ---------- MEUS PEDIDOS
+  App.registrar('c_pedidos', () => {
+    const ps = meus();
+    return topo('Meus pedidos', ps.length + ' pedido' + (ps.length === 1 ? '' : 's'), 'App.ir(\'c_inicio\')') + '<main class="c-body">' +
+      (ps.length ? ps.map(p => '<button class="cartao st-' + p.status + '" onclick="App.ir(\'c_pedido\',{id:\'' + p.id + '\'})">' +
+        '<div class="cartao-l1"><b>' + destinoNome(p.destino) + ' · ' + p.toneladas + ' t</b></div><div class="cartao-pills">' + pill(p) + '</div>' +
+        '<div class="cartao-l2">' + App.dataCurta(p.data) + ' · ' + p.caixas + ' caixa' + (p.caixas > 1 ? 's' : '') + ' · ' + (p.placa ? E(p.placa) : 'placa a definir') + '</div></button>').join('')
+        : '<div class="vazio">Nenhum pedido ainda.<br><br><button class="btn btn-verde" onclick="Campo.novoPedido()">🚛 PEDIR CAMINHÃO</button></div>') + '</main>';
+  });
+
+  App.registrar('c_pedido', ({ id }) => {
+    const p = Store.pedido(id); if (!p) { return topo('Pedido', '', 'App.ir(\'c_pedidos\')') + '<main class="c-body"><div class="vazio">Pedido não encontrado.</div></main>'; }
+    const varios = (App.fazenda(p.fazendaId) || { arrendatarios: [] }).arrendatarios.length > 1;
+    const pode = Regras.podeCancelar(p, 'fazenda');
+    const linha = (r, v) => '<div class="conf-linha estatica"><span>' + r + '</span><b>' + v + '</b></div>';
+    return topo('Pedido nº ' + p.id, '', 'App.ir(\'c_pedidos\')') + '<main class="c-body"><div class="cartao-pills grande">' + pill(p) + '</div>' +
+      '<div class="conf">' + linha('Destino', destinoNome(p.destino)) + linha('Dia', App.dataCurta(p.data)) + linha(p.caixas + (p.caixas > 1 ? ' caixas' : ' caixa'), listaCaixasHtml(p.caixasLista || [], varios) + (varios ? '' : E((p.caixasLista[0] || {}).arrendatario || ''))) +
+      linha('Toneladas', p.toneladas + ' t') + linha('Placa', p.placa ? E(p.placa) : 'a definir') + (p.nfs.length ? linha('Nota fiscal', p.nfs.map(n => E(n.numero)).join(', ')) : '') + '</div>' +
+      (p.status === 'enviado' ? '<button class="btn btn-xl btn-amarelo" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})"><span class="ico">📄</span>VER DOCUMENTO</button>' : '') +
+      (p.status === 'aguardando' || p.status === 'documentos' || p.status === 'pronto' ? '<div class="dica-sub" style="text-align:center">' + (p.status === 'aguardando' ? 'O escritório ainda não começou este pedido.' : 'O escritório já está preparando a nota e a GTV.') + '</div>' : '') +
+      (pode ? '<button class="btn btn-vermelho-borda btn-m" onclick="Campo.cancelar(\'' + p.id + '\')">✖ CANCELAR ESTE PEDIDO</button>' : '') +
+      (!pode && (p.status === 'documentos' || p.status === 'pronto') ? '<div class="dica-sub" style="text-align:center">Para cancelar agora, fale com o escritório.</div>' : '') +
+      '</main>';
+  });
+  async function cancelar(id) {
+    const p = Store.pedido(id);
+    if (!Regras.podeCancelar(p, 'fazenda')) { App.toast('Este pedido já está com o escritório. Fale com eles para cancelar.', 'alerta'); App.render(); return; }
+    if (await App.confirmar('Cancelar o pedido de ' + p.caixas + ' caixa(s) para ' + destinoNome(p.destino) + '?', 'SIM, CANCELAR', 'NÃO')) {
+      const q = Store.pedido(id);
+      if (!Regras.podeCancelar(q, 'fazenda')) { App.toast('O escritório começou este pedido agora. Fale com eles.', 'alerta'); App.render(); return; }
+      q.status = 'cancelado'; q.historico.push({ usuario: 'Fazenda ' + fz().nome, acao: 'cancelou o pedido', em: Store.agora() }); Store.salvar(q);
+      App.toast('Pedido cancelado.'); App.ir('c_pedidos');
+    }
+  }
+
+  // ---------- DOCUMENTOS
+  function irDocs() { App.ir('c_docs'); }
+  App.registrar('c_docs', () => {
+    const ps = meus().filter(p => p.status === 'enviado');
+    return topo('Meus documentos', 'Nota + GTV de cada caminhão', 'App.ir(\'c_inicio\')') + '<main class="c-body">' +
+      (ps.length ? ps.map(p => '<button class="cartao doc ' + (p.avisoLido ? '' : 'novo') + '" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})">' +
+        '<div class="cartao-l1"><b>📄 ' + E(p.placa) + ' · ' + destinoNome(p.destino) + '</b>' + (p.avisoLido ? '' : '<span class="pill p-novo">NOVO</span>') + '</div>' +
+        '<div class="cartao-l2">' + p.toneladas + ' t · NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' · ' + App.dataCurta(p.enviadoEm) + '</div></button>').join('')
+        : '<div class="vazio">Nenhum documento ainda.<br>Quando o escritório enviar a nota e a GTV, elas aparecem aqui.</div>') + '</main>';
+  });
+
+  App.registrar('c_doc', ({ id }) => {
+    const p = Store.pedido(id);
+    if (!p || p.status !== 'enviado') return topo('Documento', '', 'App.ir(\'c_docs\')') + '<main class="c-body"><div class="vazio">Documento não disponível.</div></main>';
+    if (!p.avisoLido) { p.avisoLido = true; Store.salvar(p); }
+    const f = App.fazenda(p.fazendaId);
+    return topo('Documento do caminhão', p.placa, 'App.ir(\'c_docs\')') + '<main class="c-body">' +
+      '<div class="doc-card"><b>📄 NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' + GTV ' + p.gtvs.map(n => E(n.numero)).join(', ') + '</b><br>' + E(f.nome) + ' → ' + destinoNome(p.destino) + ' · ' + p.toneladas + ' t<div class="doc-nome">' + E(App.nomeArquivoDe(p)) + '</div></div>' +
+      '<button class="btn btn-xl btn-verde" onclick="Campo.doc(\'' + p.id + '\',\'abrir\')"><span class="ico">👁</span>ABRIR</button>' +
+      '<button class="btn btn-xl btn-amarelo" onclick="Campo.doc(\'' + p.id + '\',\'whats\')"><span class="ico">💬</span>MANDAR NO WHATSAPP</button>' +
+      '<button class="btn btn-borda btn-m" onclick="Campo.doc(\'' + p.id + '\',\'salvar\')">⬇ SALVAR NO CELULAR</button></main>';
+  });
+  async function doc(id, acao) {
+    const p = Store.pedido(id);
+    App.toast('Preparando o documento…');
+    try {
+      const blob = await Pdf.juntarPdfs(p.nfs, p.gtvs);
+      const nome = App.nomeArquivoDe(p);
+      if (acao === 'abrir') Pdf.abrir(blob);
+      else if (acao === 'salvar') { Pdf.baixar(blob, nome); App.toast('✔ Salvo em Downloads: ' + nome, 'ok'); }
+      else {
+        const arquivo = new File([blob], nome, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+          try { await navigator.share({ files: [arquivo], text: nome.replace(/\.pdf$/, '') }); } catch (e) { }
+        } else { Pdf.baixar(blob, nome); App.toast('PDF salvo. Abra o WhatsApp e anexe o arquivo ' + nome, 'alerta'); }
+      }
+    } catch (e) { App.toast(e.message || 'Não foi possível abrir o documento.', 'erro'); }
+  }
+
+  window.Campo = { escolherFazenda, trocarFazenda, tecla, sair, novoPedido, setDestino, setData, outroDia, cancelarRascunho, setQtd, setArr, setNum, p2Seguir, ton, tonPadrao, setPlaca, p3Seguir, enviar, cancelar, irDocs, doc, checarAviso };
+})();
