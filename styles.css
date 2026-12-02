@@ -225,3 +225,8 @@ input,select{ font:inherit; }
 .chk-coleta{ display:flex; gap:10px; align-items:flex-start; margin-top:10px; padding:10px 12px; border:2px solid var(--linha); border-radius:10px; font-size:14px; cursor:pointer; background:#fff; }
 .chk-coleta input{ width:20px; height:20px; margin-top:1px; accent-color:var(--verde2); flex:none; }
 .chk-coleta.on{ border-color:var(--verde2); background:var(--verdeClaro); }
+/* Atendimento direto */
+.tk-direto{ display:inline-block; margin-top:3px; font-size:11px; font-weight:800; color:#7a5800; background:var(--amareloClaro); border-radius:10px; padding:1px 8px; }
+.det-novo{ grid-template-columns:1fr 1fr !important; max-width:980px; }
+.cx-direto{ display:grid; grid-template-columns:70px 1fr 160px; gap:8px; align-items:center; margin:6px 0; font-size:14px; }
+.cx-direto select, .cx-direto input{ padding:8px; border:1px solid var(--linha); border-radius:8px; font-size:14px; }
