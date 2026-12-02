@@ -46,7 +46,7 @@
     const polos = [...new Set(DADOS.fazendas.map(f => f.polo))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const cancelados = ps.filter(p => p.status === 'cancelado');
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
-    return cab('<button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>') +
+    return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>') +
       '<main class="e-body"><div class="e-filtros">' +
       '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
       '<select onchange="Esc.filtrar(\'polo\',this.value)" aria-label="Polo"><option value="">Todos os polos</option>' + polos.map(p => '<option' + (filtro.polo === p ? ' selected' : '') + '>' + E(p) + '</option>').join('') + '</select>' +
@@ -69,10 +69,11 @@
     const f = App.fazenda(p.fazendaId) || {};
     const ok = (l, v) => l + ' ' + (v ? '✔' : '✖');
     return '<button class="tk tk-' + p.status + '" onclick="App.ir(\'e_pedido\',{id:\'' + p.id + '\'})">' +
-      '<div class="tk-l1"><b>' + E(f.nome) + '</b><span>#' + p.id + '</span></div>' +
+      '<div class="tk-l1"><b>' + E(f.nome) + '</b><span>' + (Store.ehTemp(p.id) ? 'salvando…' : '#' + p.id) + '</span></div>' +
       '<div>' + destinoNome(p.destino) + ' · ' + p.caixas + ' cx · ' + p.toneladas + ' t</div>' +
       '<div>' + App.dataCurta(p.data) + (p.placa ? ' · ' + E(p.placa) : ' · <i>sem placa</i>') + '</div>' +
       '<div class="tk-arr">' + E(Regras.resumoArrendatarios(p.caixasLista)) + '</div>' +
+      (p.atendimentoDireto ? '<div class="tk-direto">⚡ atendimento direto</div>' : '') +
       (p.status === 'documentos' || p.status === 'pronto' ? '<div class="tk-docs">' + ok('NF', p.nfs.length) + ' · ' + ok('GTV', p.gtvs.length) + ' · ' + ok('placa', Regras.placaValida(p.placa)) + '</div>' : '') +
       (p.status === 'enviado' ? '<div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + '</div>' : '') +
       (p.pendenteSinal ? '<div class="tk-docs">📶 aguardando sinal da fazenda</div>' : '') + '</button>';
@@ -106,6 +107,88 @@
   let buscaT = null;
   function buscar(v) { filtro.busca = v; clearTimeout(buscaT); buscaT = setTimeout(() => { filtro._foco = true; App.render(); }, 250); }
 
+  // ---------- ATENDIMENTO DIRETO (caminhão programado pela logística, sem pedido da fazenda)
+  let direto = null;
+  function novoDireto() {
+    direto = { fazendaId: '', destino: '', data: Store.diaISO(0), qtd: 0, caixas: [], toneladas: 0, tonManual: false, placa: '', transportador: '' };
+    App.ir('e_novo');
+  }
+  function calcDireto() { if (!direto.tonManual) direto.toneladas = Regras.calcToneladas(direto.destino, direto.qtd); }
+  function setDireto(campo, v) {
+    if (!direto) return;
+    if (campo === 'fazendaId') {
+      direto.fazendaId = v;
+      const f = App.fazenda(v);
+      // fazenda com um arrendatário só: já preenche
+      direto.caixas = direto.caixas.map(c => ({ arrendatario: f && f.arrendatarios.length === 1 ? f.arrendatarios[0] : '', numero: c.numero }));
+    } else if (campo === 'qtd') {
+      const n = Number(v) || 0, f = App.fazenda(direto.fazendaId);
+      while (direto.caixas.length < n) direto.caixas.push({ arrendatario: f && f.arrendatarios.length === 1 ? f.arrendatarios[0] : '', numero: '' });
+      direto.caixas.length = n; direto.qtd = n;
+    } else if (campo === 'toneladas') { direto.toneladas = Math.max(0, Math.round(Number(v) || 0)); direto.tonManual = true; }
+    else direto[campo] = v;
+    if (campo === 'destino' || campo === 'qtd') calcDireto();
+    App.renderSuave();
+  }
+  function setCaixaDireto(i, campo, v) { if (direto && direto.caixas[i]) { direto.caixas[i][campo] = String(v).trim(); if (campo === 'arrendatario') App.renderSuave(); } }
+  App.registrar('e_novo', () => {
+    if (!usuario()) { setTimeout(() => App.ir('e_fila')); return ''; }
+    if (!direto) { setTimeout(() => App.ir('e_fila')); return ''; }
+    const d = direto, f = App.fazenda(d.fazendaId);
+    const opt = (v, t, sel) => '<option value="' + E(v) + '"' + (sel ? ' selected' : '') + '>' + E(t) + '</option>';
+    const varios = f && f.arrendatarios.length > 1;
+    const caixas = d.caixas.map((c, i) => '<div class="cx-direto"><b>Caixa ' + (i + 1) + '</b>' +
+      (f ? (varios ? '<select data-k="dcx' + i + 'a" onchange="Esc.setCaixaDireto(' + i + ',\'arrendatario\',this.value)">' + opt('', '— de quem é? —', !c.arrendatario) + f.arrendatarios.map(a => opt(a, a, c.arrendatario === a)).join('') + '</select>' : '<span>' + E(f.arrendatarios[0]) + '</span>') : '<span class="e-dica">escolha a fazenda</span>') +
+      '<input data-k="dcx' + i + 'n" placeholder="nº da caixa (opcional)" value="' + E(c.numero) + '" oninput="Esc.setCaixaDireto(' + i + ',\'numero\',this.value)"></div>').join('');
+    return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="Esc.cancelarDireto()">‹ VOLTAR AOS PEDIDOS</button>' +
+      '<h2>＋ Atendimento direto</h2><div class="e-dica">Caminhão programado pela logística, sem pedido da fazenda. Depois de criado, segue o processo normal: anexar NF e GTV, enviar e entrar no Excel. A fazenda vê o pedido e recebe os documentos no app.</div></div>' +
+      '<div class="det det-novo"><section class="det-col"><h3>Fazenda e destino</h3>' +
+      '<label>Fazenda<select data-k="dfaz" onchange="Esc.setDireto(\'fazendaId\',this.value)">' + opt('', '— escolher —', !d.fazendaId) + DADOS.fazendas.map(x => opt(x.id, x.nome + ' · ' + x.polo, d.fazendaId === x.id)).join('') + '</select></label>' +
+      '<label>Destino<select data-k="ddest" onchange="Esc.setDireto(\'destino\',this.value)">' + opt('', '— escolher —', !d.destino) + Object.keys(Regras.DESTINOS).map(k => opt(k, destinoNome(k), d.destino === k)).join('') + '</select></label>' +
+      '<label>Dia<input data-k="ddia" type="date" value="' + E(d.data) + '" onchange="Esc.setDireto(\'data\',this.value)"></label>' +
+      '<label>Transportador<select data-k="dtr" onchange="Esc.setDireto(\'transportador\',this.value)">' + opt('', '— escolher —', !d.transportador) + DADOS.transportadores.map(t => opt(t, t, d.transportador === t)).join('') + '</select></label>' +
+      '</section><section class="det-col"><h3>Caixas e caminhão</h3>' +
+      '<label>Quantas caixas<select data-k="dqtd" onchange="Esc.setDireto(\'qtd\',this.value)">' + opt('0', '— escolher —', !d.qtd) + [1, 2, 3].slice(0, Regras.MAX_CAIXAS).map(n => opt(n, n + (n > 1 ? ' caixas' : ' caixa'), d.qtd === n)).join('') + '</select></label>' +
+      caixas +
+      '<label>Toneladas<input data-k="dton" type="number" min="1" step="1" value="' + (d.toneladas || '') + '" onchange="Esc.setDireto(\'toneladas\',this.value)"></label>' +
+      '<label>Placa <small>(pode deixar para depois; é obrigatória para enviar)</small><input data-k="dplaca" maxlength="10" placeholder="ABC-1D23" value="' + E(d.placa) + '" onchange="Esc.setDireto(\'placa\',this.value)"></label>' +
+      '<div id="direto-msg" class="falta" hidden></div>' +
+      '<button class="btn-e btn-e-verde btn-e-g" onclick="Esc.criarDireto()">✔ CRIAR ATENDIMENTO</button>' +
+      '</section></div></main>';
+  });
+  async function cancelarDireto() {
+    if (direto && (direto.fazendaId || direto.qtd) && !await App.confirmar('Sair sem criar o atendimento?', 'SIM, SAIR', 'NÃO')) return;
+    direto = null; App.ir('e_fila');
+  }
+  async function criarDireto() {
+    const d = direto, msg = document.getElementById('direto-msg');
+    const falta = [];
+    if (!d.fazendaId) falta.push('fazenda');
+    if (!d.destino) falta.push('destino');
+    if (!d.data) falta.push('dia');
+    if (!d.qtd) falta.push('quantas caixas');
+    if (d.caixas.some(c => !c.arrendatario)) falta.push('de quem é cada caixa');
+    if (!(d.toneladas >= 1)) falta.push('toneladas');
+    const placa = Regras.normalizaPlaca(d.placa);
+    if (d.placa && !Regras.placaValida(placa)) falta.push('placa válida (ex.: ABC-1D23)');
+    if (falta.length) { msg.innerHTML = 'Falta: <b>' + E(falta.join(', ')) + '</b>'; msg.hidden = false; return; }
+    const f = App.fazenda(d.fazendaId);
+    const caixasLista = d.caixas.map(c => ({ arrendatario: c.arrendatario, numero: c.numero || '' }));
+    const novo = { fazendaId: f.id, destino: d.destino, data: d.data, caixasLista, caixas: caixasLista.length, toneladas: d.toneladas };
+    if (Regras.pedidoDuplicado(novo, Store.pedidos()) &&
+      !await App.confirmar('Já existe um caminhão igual para ' + f.nome + ' em ' + App.dataCurta(d.data) + ' (' + destinoNome(d.destino) + ', ' + novo.caixas + ' caixas). Criar OUTRO?', 'SIM, É OUTRO', 'NÃO')) return;
+    const agora = Store.agora();
+    const p = Object.assign(novo, {
+      id: Store.novoId(), placa, transportador: d.transportador, nfs: [], gtvs: [],
+      emAtendimento: true, atendimentoDireto: true, criadoEm: agora, avisoLido: true, pendenteSinal: false,
+      historico: [{ usuario: usuario(), acao: 'criou atendimento direto (sem pedido da fazenda)', em: agora }]
+    });
+    App.salvarPedido(p);
+    direto = null;
+    App.toast('✔ Atendimento criado para ' + f.nome + '. Agora anexe a NF e a GTV.', 'ok');
+    App.ir('e_pedido', { id: p.id });
+  }
+
   // ---------- DETALHE
   App.registrar('e_pedido', ({ id }) => {
     if (!usuario()) { App.estado.tela = 'e_fila'; App.estado.params = {}; setTimeout(App.render); return ''; }
@@ -129,7 +212,7 @@
       '<input type="file" accept=".pdf,application/pdf" multiple hidden onchange="Esc.anexar(\'' + p.id + '\',\'' + tipo + '\',this.files);this.value=\'\'">＋ ' + (tipo === 'NF' ? 'Anexar NF' : 'Anexar GTV') + ' <small>(arraste o PDF aqui ou clique)</small></label>';
     const stTxt = Regras.STATUS[p.status];
     return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button>' +
-      '<h2>Pedido #' + p.id + ' · ' + E(f.nome) + ' <span class="st st-' + p.status + '">' + stTxt + '</span></h2>' +
+      '<h2>Pedido ' + (Store.ehTemp(p.id) ? '(salvando…)' : '#' + p.id) + ' · ' + E(f.nome) + ' <span class="st st-' + p.status + '">' + stTxt + '</span></h2>' +
       '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div></div>' +
       '<div class="det">' +
       '<section class="det-col"><h3>Dados do caminhão</h3>' +
@@ -287,5 +370,5 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
-  window.Esc = { entrar, alternarPrimeiro, sairUsuario, setColeta, verColeta, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { entrar, alternarPrimeiro, sairUsuario, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();
