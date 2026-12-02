@@ -139,7 +139,7 @@
     const varios = f && f.arrendatarios.length > 1;
     const caixas = d.caixas.map((c, i) => '<div class="cx-direto"><b>Caixa ' + (i + 1) + '</b>' +
       (f ? (varios ? '<select data-k="dcx' + i + 'a" onchange="Esc.setCaixaDireto(' + i + ',\'arrendatario\',this.value)">' + opt('', '— de quem é? —', !c.arrendatario) + f.arrendatarios.map(a => opt(a, a, c.arrendatario === a)).join('') + '</select>' : '<span>' + E(f.arrendatarios[0]) + '</span>') : '<span class="e-dica">escolha a fazenda</span>') +
-      '<input data-k="dcx' + i + 'n" placeholder="nº da caixa (opcional)" value="' + E(c.numero) + '" oninput="Esc.setCaixaDireto(' + i + ',\'numero\',this.value)"></div>').join('');
+      '<input data-k="dcx' + i + 'n" placeholder="nº da caixa (sem nº = TBD)" value="' + E(c.numero) + '" oninput="Esc.setCaixaDireto(' + i + ',\'numero\',this.value)"></div>').join('');
     return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="Esc.cancelarDireto()">‹ VOLTAR AOS PEDIDOS</button>' +
       '<h2>＋ Atendimento direto</h2><div class="e-dica">Caminhão programado pela logística, sem pedido da fazenda. Depois de criado, segue o processo normal: anexar NF e GTV, enviar e entrar no Excel. A fazenda vê o pedido e recebe os documentos no app.</div></div>' +
       '<div class="det det-novo"><section class="det-col"><h3>Fazenda e destino</h3>' +
@@ -166,6 +166,7 @@
     if (!d.fazendaId) falta.push('fazenda');
     if (!d.destino) falta.push('destino');
     if (!d.data) falta.push('dia');
+    if (!d.transportador) falta.push('transportadora');
     if (!d.qtd) falta.push('quantas caixas');
     if (d.caixas.some(c => !c.arrendatario)) falta.push('de quem é cada caixa');
     if (!(d.toneladas >= 1)) falta.push('toneladas');
@@ -200,7 +201,7 @@
     const pe = Regras.podeEnviar(p);
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
     const diverge = p.nfs.length && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge';
-    const caixasInputs = (p.caixasLista || []).map((c, k) => '<label class="cx"><span>Caixa ' + (k + 1) + ' · ' + E(c.arrendatario) + '</span><input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="nº da caixa" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></label>');
+    const caixasInputs = (p.caixasLista || []).map((c, k) => '<label class="cx"><span>Caixa ' + (k + 1) + ' · ' + E(c.arrendatario) + '</span><input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="nº da caixa (sem nº = TBD)" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></label>');
     const pesoCx = somaNF > 0 && p.caixas ? Math.round(somaNF * 1000 / p.caixas) : 0;
     const docLinha = (tipo, d, idx) => '<div class="doc-l">' +
       '<span class="doc-ic">' + (d.pdfId ? '📄' : '🗒') + '</span><div class="doc-campos">' +
@@ -221,7 +222,7 @@
       '<label>Toneladas<input data-k="ton" type="number" min="1" step="1" value="' + p.toneladas + '" onchange="Esc.setCampo(\'' + p.id + '\',\'toneladas\',this.value)"' + dis + '></label>' +
       '<label>Placa<input data-k="placa" value="' + E(p.placa) + '" placeholder="ABC-1D23" maxlength="8" onchange="Esc.setCampo(\'' + p.id + '\',\'placa\',this.value)"' + dis + '></label>' +
       '<label>Transportador<select onchange="Esc.setCampo(\'' + p.id + '\',\'transportador\',this.value)"' + dis + '><option value="">— escolher —</option>' + DADOS.transportadores.map(t => '<option' + (p.transportador === t ? ' selected' : '') + '>' + E(t) + '</option>').join('') + '</select></label>' +
-      '<div class="lbl">Caixas (' + p.caixas + ') — nº opcional</div>' + caixasInputs.join('') + '</section>' +
+      '<div class="lbl">Caixas (' + p.caixas + ') — coloque o nº de cada caixa <small>(sem nº sai TBD no Excel)</small></div>' + caixasInputs.join('') + '</section>' +
       '<section class="det-col"><h3>Documentos</h3>' +
       '<div class="lbl">Nota fiscal</div>' + p.nfs.map((d, k) => docLinha('NF', d, k)).join('') + drop('NF') +
       '<div class="lbl" style="margin-top:14px">GTV</div>' + p.gtvs.map((d, k) => docLinha('GTV', d, k)).join('') + drop('GTV') +
