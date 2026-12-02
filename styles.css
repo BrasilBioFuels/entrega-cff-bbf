@@ -230,3 +230,4 @@ input,select{ font:inherit; }
 .det-novo{ grid-template-columns:1fr 1fr !important; max-width:980px; }
 .cx-direto{ display:grid; grid-template-columns:70px 1fr 160px; gap:8px; align-items:center; margin:6px 0; font-size:14px; }
 .cx-direto select, .cx-direto input{ padding:8px; border:1px solid var(--linha); border-radius:8px; font-size:14px; }
+.opc.opc-imp{ background:var(--amareloClaro); color:#7a5800; }
