@@ -104,17 +104,43 @@
     return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
   }
 
+  // Qual NF vai em cada caixa (decisão do gestor, 02/12/2026), na ordem em que as NFs foram anexadas:
+  // - caixa 1 = NF 1, caixa 2 = NF 2 ...;
+  // - menos NFs que caixas: a última NF cobre as caixas que sobram, com o peso dela dividido entre elas
+  //   (1 NF e 3 caixas = mesma NF nas 3, peso ÷ 3 — regra de 01/12);
+  // - mais NFs que caixas: as NFs que sobram vão juntas na última caixa, pesos somados.
+  // Retorna [{ numero: '71781' | '2, 3' | '', pesoKg: 15000 | '' }] — um item por caixa.
+  function nfsPorCaixa(nfs, nCaixas) {
+    const l = (nfs || []).filter(n => n && (n.numero || n.toneladas));
+    const out = [];
+    if (!nCaixas) return out;
+    if (!l.length) { for (let i = 0; i < nCaixas; i++) out.push({ numero: '', pesoKg: '' }); return out; }
+    const grupo = (arr, divisor) => {
+      const ton = arr.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
+      const temPeso = arr.length && arr.every(n => Number(n.toneladas) > 0);
+      return { numero: arr.map(n => n.numero).filter(Boolean).join(', '), pesoKg: temPeso ? Math.round(ton * 1000 / divisor) : '' };
+    };
+    for (let i = 0; i < nCaixas; i++) {
+      if (l.length <= nCaixas) {
+        if (i < l.length - 1) out.push(grupo([l[i]], 1));
+        else out.push(grupo([l[l.length - 1]], nCaixas - l.length + 1));
+      } else {
+        out.push(i < nCaixas - 1 ? grupo([l[i]], 1) : grupo(l.slice(nCaixas - 1), 1));
+      }
+    }
+    return out;
+  }
+
   function linhasExcel(pedidos, fazendas) {
     const linhas = [];
     (pedidos || []).forEach(p => {
       if (p.status === 'cancelado') return;
       const f = (fazendas || []).find(x => x.id === p.fazendaId) || {};
       const d = DESTINOS[p.destino] || { excel: p.destino || '' };
-      // Peso NF (kg) por caixa = soma das toneladas das NFs ÷ nº de caixas. Sem NF com peso: vazio.
       const lista = p.caixasLista || [];
-      const tonNF = (p.nfs || []).reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
-      const pesoCx = tonNF > 0 && lista.length ? Math.round(tonNF * 1000 / lista.length) : '';
-      lista.forEach(cx => {
+      const porCaixa = nfsPorCaixa(p.nfs, lista.length);
+      lista.forEach((cx, i) => {
+        const nfCx = porCaixa[i];
         {
           linhas.push({
             'Data Solic. Campo': dataBR(p.criadoEm),
@@ -126,8 +152,8 @@
             'Destino': d.excel,
             'Transportador': p.transportador || '',
             'Placa': normalizaPlaca(p.placa),
-            'Nº NF': (p.nfs || []).map(x => x.numero).filter(Boolean).join(', '),
-            'Peso NF (kg)': pesoCx,
+            'Nº NF': nfCx.numero,
+            'Peso NF (kg)': nfCx.pesoKg,
             'Data Envio': dataBR(p.enviadoEm),
             'GTV': (p.gtvs || []).map(x => x.numero).filter(Boolean).join(', '),
             'Status': STATUS[p.status] || p.status || ''
@@ -168,7 +194,7 @@
   }
 
   window.Regras = {
-    MAX_CAIXAS, LOCAL_COLETA, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();
