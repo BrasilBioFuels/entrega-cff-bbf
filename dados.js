@@ -17,7 +17,8 @@ window.DADOS = {
     { id: 'angelim2', nome: 'Angelim 2', polo: 'Concórdia', whatsapp: '5591991807127', contato: 'Ronaldo Godez', arrendatarios: ['Ronaldo Godez'] },
     { id: 'santaclara', nome: 'Santa Clara', polo: 'Concórdia', whatsapp: '5591993304226', contato: 'Maicon', arrendatarios: ['Coopemariju'] },
     { id: 'muniz', nome: 'MUNIZ/BUCAIA', polo: 'Concórdia', whatsapp: '5591986248460', contato: 'Marcus Nunes', arrendatarios: ['Marcos Nunes'] },
-    { id: 'total', nome: 'TOTAL', polo: 'Moju', whatsapp: '', contato: '', arrendatarios: ['TOTAL'] }
+    { id: 'total', nome: 'TOTAL', polo: 'Moju', whatsapp: '', contato: '', arrendatarios: ['TOTAL'] },
+    { id: 'japonespontilhao', nome: 'JAPONES PONTILHAO', polo: 'Moju', whatsapp: '', contato: '', arrendatarios: ['JAPONES PONTILHAO'] } // incluída em 02/12/2026
   ],
   transportadores: ['CIF Arrendatário', 'HC Soluções', 'LR - VICPALMA']
 };
