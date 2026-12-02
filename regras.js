@@ -49,6 +49,8 @@
     return s === 'aguardando' || s === 'documentos' || s === 'pronto';
   }
 
+  // Nº da caixa não é obrigatório; sem número, sai como TBD no Excel e na ordem de coleta (decisão do gestor, 02/12).
+  const numeroCaixa = cx => String((cx && cx.numero) || '').trim() || 'TBD';
   function podeEnviar(p) {
     const falta = [];
     if (!p.nfs || !p.nfs.length) falta.push('NF');
@@ -57,6 +59,7 @@
     if (semNumero(p.nfs)) falta.push('nº da NF');
     if (semNumero(p.gtvs)) falta.push('nº da GTV');
     if (!placaValida(p.placa)) falta.push('placa');
+    if (!String(p.transportador || '').trim()) falta.push('transportadora');   // decisão do gestor, 02/12
     return { ok: falta.length === 0, falta };
   }
 
@@ -147,7 +150,7 @@
             'Polo': f.polo || '',
             'Arrendatário': cx.arrendatario || '',
             'Fazenda': f.nome || '',
-            'Caixa': cx.numero || '',
+            'Caixa': numeroCaixa(cx),
             'Data Cx Cheia': dataBR(p.data),
             'Destino': d.excel,
             'Transportador': p.transportador || '',
@@ -172,12 +175,13 @@
     const placa = normalizaPlaca(p.placa).replace('-', ' ');
     const transportadora = [curto, p.transportador, placa].filter(Boolean).join(' - ');
     const milhar = n => /^\d{4,}$/.test(String(n)) ? Number(n).toLocaleString('pt-BR') : String(n || '');
-    const nf = (p.nfs || []).map(x => milhar(x.numero)).filter(Boolean).join(', ');
+    const porCaixa = nfsPorCaixa(p.nfs, (p.caixasLista || []).length);   // igual ao Excel: uma NF por caixa
+    const nfDaCaixa = i => String((porCaixa[i] || {}).numero || '').split(', ').map(milhar).filter(Boolean).join(', ');
     const gtv = (p.gtvs || []).map(x => x.numero ? 'GTV-' + String(x.numero).replace(/[^0-9A-Za-z]/g, '') : '').filter(Boolean).join(', ');
     const dataEnvio = dataBR(p.enviadoEm || dataEnvioISO);
-    return (p.caixasLista || []).map(cx => ({
-      local: LOCAL_COLETA, arrendatario: cx.arrendatario || '', fazenda: (fazenda && fazenda.nome) || '', caixa: cx.numero || '',
-      dataCx: dataBR(p.data), transportadora, nf, dataEnvio, gtv
+    return (p.caixasLista || []).map((cx, i) => ({
+      local: LOCAL_COLETA, arrendatario: cx.arrendatario || '', fazenda: (fazenda && fazenda.nome) || '', caixa: numeroCaixa(cx),
+      dataCx: dataBR(p.data), transportadora, nf: nfDaCaixa(i), dataEnvio, gtv
     }));
   }
   function nomeOrdemColeta(p, fazenda) {
