@@ -324,21 +324,25 @@
       '<div class="doc-card"><b>📄 NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' + GTV ' + p.gtvs.map(n => E(n.numero)).join(', ') + '</b><br>' + E(f.nome) + ' → ' + destinoNome(p.destino) + ' · ' + p.toneladas + ' t<div class="doc-nome">' + E(App.nomeArquivoDe(p)) + '</div></div>' +
       '<button class="btn btn-xl btn-verde" onclick="Campo.doc(\'' + p.id + '\',\'abrir\')"><span class="ico">👁</span>ABRIR</button>' +
       '<button class="btn btn-xl btn-amarelo" onclick="Campo.doc(\'' + p.id + '\',\'whats\')"><span class="ico">💬</span>MANDAR NO WHATSAPP</button>' +
+      (p.ordemColeta ? '<button class="btn btn-borda btn-m" onclick="Campo.doc(\'' + p.id + '\',\'coleta\')">📋 VER ORDEM DE COLETA</button>' : '') +
       '<button class="btn btn-borda btn-m" onclick="Campo.doc(\'' + p.id + '\',\'salvar\')">⬇ SALVAR NO CELULAR</button></main>';
   });
   async function doc(id, acao) {
     const p = Store.pedido(id);
     App.toast('Preparando o documento…');
     try {
+      const coleta = p.ordemColeta ? await Coleta.doPedido(p) : null;
+      if (acao === 'coleta') { Pdf.abrir(coleta.blob); return; }
       const blob = await Pdf.juntarPdfs(p.nfs, p.gtvs);
       const nome = App.nomeArquivoDe(p);
+      const todos = [{ blob, nome }].concat(coleta ? [coleta] : []);
       if (acao === 'abrir') Pdf.abrir(blob);
-      else if (acao === 'salvar') { Pdf.baixar(blob, nome); App.toast('✔ Salvo em Downloads: ' + nome, 'ok'); }
+      else if (acao === 'salvar') { todos.forEach((a, i) => setTimeout(() => Pdf.baixar(a.blob, a.nome), i * 400)); App.toast('✔ Salvo em Downloads: ' + todos.map(a => a.nome).join(' e '), 'ok'); }
       else {
-        const arquivo = new File([blob], nome, { type: 'application/pdf' });
-        if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
-          try { await navigator.share({ files: [arquivo], text: nome.replace(/\.pdf$/, '') }); } catch (e) { }
-        } else { Pdf.baixar(blob, nome); App.toast('PDF salvo. Abra o WhatsApp e anexe o arquivo ' + nome, 'alerta'); }
+        const arquivos = todos.map(a => new File([a.blob], a.nome, { type: a.blob.type }));
+        if (navigator.canShare && navigator.canShare({ files: arquivos })) {
+          try { await navigator.share({ files: arquivos, text: nome.replace(/\.pdf$/, '') }); } catch (e) { }
+        } else { todos.forEach((a, i) => setTimeout(() => Pdf.baixar(a.blob, a.nome), i * 400)); App.toast((coleta ? 'Arquivos salvos' : 'PDF salvo') + '. Abra o WhatsApp e anexe: ' + todos.map(a => a.nome).join(' e '), 'alerta'); }
       }
     } catch (e) { App.toast(e.message || 'Não foi possível abrir o documento.', 'erro'); }
   }

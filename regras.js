@@ -3,9 +3,11 @@
   const TON_POR_CAIXA = { acara: 14, concordia: 15 };
   const MAX_CAIXAS = 3; // decisão do gestor, 01/12/2026
   const DESTINOS = {
-    acara: { nome: 'Tauá Acará', arquivo: 'Taua Acara', excel: 'Tauá - ACARÁ' },
-    concordia: { nome: 'Tauá Concórdia', arquivo: 'Taua Concordia', excel: 'Tauá - Concórdia' }
+    // curto = como aparece na ordem de coleta (coluna Transportadora)
+    acara: { nome: 'Tauá Acará', arquivo: 'Taua Acara', excel: 'Tauá - ACARÁ', curto: 'Acará' },
+    concordia: { nome: 'Tauá Concórdia', arquivo: 'Taua Concordia', excel: 'Tauá - Concórdia', curto: 'Concórdia' }
   };
+  const LOCAL_COLETA = 'Pátio industrial Moju'; // decisão do gestor, 02/12/2026: sempre o mesmo
   const STATUS = {
     aguardando: 'Aguardando', documentos: 'Faltam documentos', pronto: 'Pronto para enviar',
     enviado: 'Enviado', cancelado: 'Cancelado'
@@ -136,6 +138,28 @@
     return linhas;
   }
 
+  // Ordem de coleta (imagem enviada junto com NF + GTV): uma linha por caixa.
+  // dataEnvioISO: usada enquanto o pedido ainda não foi enviado (momento do envio).
+  function linhasOrdemColeta(p, fazenda, dataEnvioISO) {
+    const d = DESTINOS[p.destino] || {};
+    const curto = d.curto || d.nome || p.destino || '';
+    const placa = normalizaPlaca(p.placa).replace('-', ' ');
+    const transportadora = [curto, p.transportador, placa].filter(Boolean).join(' - ');
+    const milhar = n => /^\d{4,}$/.test(String(n)) ? Number(n).toLocaleString('pt-BR') : String(n || '');
+    const nf = (p.nfs || []).map(x => milhar(x.numero)).filter(Boolean).join(', ');
+    const gtv = (p.gtvs || []).map(x => x.numero ? 'GTV-' + String(x.numero).replace(/[^0-9A-Za-z]/g, '') : '').filter(Boolean).join(', ');
+    const dataEnvio = dataBR(p.enviadoEm || dataEnvioISO);
+    return (p.caixasLista || []).map(cx => ({
+      local: LOCAL_COLETA, arrendatario: cx.arrendatario || '', fazenda: (fazenda && fazenda.nome) || '', caixa: cx.numero || '',
+      dataCx: dataBR(p.data), transportadora, nf, dataEnvio, gtv
+    }));
+  }
+  function nomeOrdemColeta(p, fazenda) {
+    const nfs = (p.nfs || []).map(n => limpaNome(n.numero)).filter(Boolean);
+    return ['Ordem de coleta', normalizaPlaca(p.placa) || 'SEM PLACA', limpaNome((fazenda && fazenda.nome) || '')].filter(Boolean).join(' - ') +
+      (nfs.length ? ' - NF ' + nfs.join(' e ') : '') + '.png';
+  }
+
   // "VALMIR (2), CASTRO (1)" — na ordem em que aparecem
   function resumoArrendatarios(lista) {
     const c = {};
@@ -144,7 +168,7 @@
   }
 
   window.Regras = {
-    MAX_CAIXAS, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();

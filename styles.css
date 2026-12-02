@@ -221,3 +221,7 @@ input,select{ font:inherit; }
 /* Avisos flutuantes: não herdar o estilo do alerta vermelho (.alerta) do painel */
 .toast.alerta, .toast.ok, .toast.erro{ color:#fff; padding:14px 20px; font-size:17px; font-weight:600; margin:0; border-radius:14px; }
 .toast.alerta{ background:#7a5800; }
+/* Ordem de coleta */
+.chk-coleta{ display:flex; gap:10px; align-items:flex-start; margin-top:10px; padding:10px 12px; border:2px solid var(--linha); border-radius:10px; font-size:14px; cursor:pointer; background:#fff; }
+.chk-coleta input{ width:20px; height:20px; margin-top:1px; accent-color:var(--verde2); flex:none; }
+.chk-coleta.on{ border-color:var(--verde2); background:var(--verdeClaro); }

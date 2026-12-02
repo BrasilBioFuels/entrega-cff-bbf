@@ -148,6 +148,8 @@
       '<div class="e-dica">Páginas: ' + (p.nfs.length + p.gtvs.length ? p.nfs.map(n => 'NF ' + E(n.numero)).concat(p.gtvs.map(g => 'GTV ' + E(g.numero))).join(' → ') : '—') + '</div>' +
       '<div class="lbl">WhatsApp da fazenda</div><div class="e-fone">' + (f.whatsapp ? E(f.whatsapp.replace(/^55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3')) + (f.contato ? ' · ' + E(f.contato) : '') : '<small>sem número cadastrado: o WhatsApp vai pedir para escolher o contato' + (f.contato ? ' (' + E(f.contato) + ')' : '') + '</small>') + '</div>' +
       (p.nfs.length + p.gtvs.length ? '<button class="btn-e" onclick="Esc.previa(\'' + p.id + '\')">👁 Ver o PDF único</button>' : '') +
+      '<label class="chk-coleta' + (p.ordemColeta ? ' on' : '') + '"><input type="checkbox"' + (p.ordemColeta ? ' checked' : '') + dis + ' onchange="Esc.setColeta(\'' + p.id + '\',this.checked)"><span>📋 Enviar também a <b>ordem de coleta</b> (imagem, uma linha por caixa)</span></label>' +
+      (p.ordemColeta ? '<button class="btn-e" onclick="Esc.verColeta(\'' + p.id + '\')">👁 Ver a ordem de coleta</button>' : '') +
       (p.status === 'enviado'
         ? '<div class="ok-box">✔ Enviado em ' + App.horaCurta(p.enviadoEm) + '</div><button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>'
         : p.status === 'cancelado' ? '<div class="alerta">Pedido cancelado.</div>'
@@ -236,7 +238,7 @@
       if (!await App.confirmar('A NF soma ' + somaNF + ' t e o pedido é de ' + p.toneladas + ' t. Enviar mesmo assim?', 'SIM, ENVIAR', 'NÃO, VOU CONFERIR')) return;
     } else if (!reenvio) {
       const f = App.fazenda(p.fazendaId);
-      const txt = (como === 'app' ? 'Liberar no app da fazenda ' : 'Enviar pelo WhatsApp para a fazenda ') + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido não pode mais ser alterado.';
+      const txt = (como === 'app' ? 'Liberar no app da fazenda ' : 'Enviar pelo WhatsApp para a fazenda ') + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido não pode mais ser alterado.';
       if (!await App.confirmar(txt, como === 'app' ? 'SIM, LIBERAR' : 'SIM, ENVIAR', 'NÃO')) return;
     }
     if (Store.pedido(id).status === 'cancelado') { App.toast('Este pedido foi cancelado.', 'alerta'); App.render(); return; }
@@ -245,18 +247,25 @@
       const blob = await Pdf.juntarPdfs(p.nfs, p.gtvs);
       const nome = App.nomeArquivoDe(p);
       let res = 'app';
+      // Ordem de coleta (se marcada): imagem gerada na hora, com a data de envio de hoje.
+      const extras = p.ordemColeta ? [await Coleta.doPedido(p, Store.diaISO(0))] : [];
       if (como === 'whats') {
-        res = await Pdf.compartilhar(blob, nome, App.fazenda(p.fazendaId).whatsapp, nome.replace(/\.pdf$/, ''));
+        res = await Pdf.compartilhar(blob, nome, App.fazenda(p.fazendaId).whatsapp, nome.replace(/\.pdf$/, ''), extras);
         if (res === 'cancelado') { App.toast('Envio cancelado. Nada foi marcado.', 'alerta'); return; }
       }
       const q = Store.pedido(id);
       if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
-      q.historico.push({ usuario: usuario(), acao: como === 'app' ? 'liberou no app' : (reenvio ? 'reenviou' : 'enviou') + ' pelo WhatsApp', em: Store.agora() });
+      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou no app' : (reenvio ? 'reenviou' : 'enviou') + ' pelo WhatsApp') + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
       Store.salvar(q);
-      App.toast(res === 'baixado' ? '✔ PDF baixado e WhatsApp Web aberto. Anexe o arquivo na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
+      App.toast(res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
       App.render();
     } catch (e) { App.toast(e.message || 'Erro ao gerar o PDF.', 'erro'); }
     finally { ocupado = false; }
+  }
+  function setColeta(id, v) { editar(id, p => { p.ordemColeta = !!v; }, v ? 'marcou: enviar ordem de coleta' : 'desmarcou: enviar ordem de coleta'); }
+  async function verColeta(id) {
+    try { const c = await Coleta.doPedido(Store.pedido(id), Store.diaISO(0)); Pdf.abrir(c.blob); }
+    catch (e) { App.toast(e.message || 'Não consegui gerar a ordem de coleta.', 'erro'); }
   }
   async function cancelar(id) {
     const p = Store.pedido(id);
@@ -278,5 +287,5 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
-  window.Esc = { entrar, alternarPrimeiro, sairUsuario, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { entrar, alternarPrimeiro, sairUsuario, setColeta, verColeta, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();

@@ -41,13 +41,15 @@
   }
 
   // Retorna 'compartilhado' (folha de compartilhar do Android) ou 'baixado' (computador: baixa + abre WhatsApp Web)
-  async function compartilhar(blob, nome, telefone, texto) {
-    const arquivo = new File([blob], nome, { type: 'application/pdf' });
-    if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
-      try { await navigator.share({ files: [arquivo], text: texto }); return 'compartilhado'; }
+  // extras: outros arquivos que vão junto, ex. a ordem de coleta [{ blob, nome }]
+  async function compartilhar(blob, nome, telefone, texto, extras) {
+    const lista = [{ blob, nome }].concat(extras || []);
+    const arquivos = lista.map(a => new File([a.blob], a.nome, { type: a.blob.type || 'application/pdf' }));
+    if (navigator.canShare && navigator.canShare({ files: arquivos })) {
+      try { await navigator.share({ files: arquivos, text: texto }); return 'compartilhado'; }
       catch (e) { if (e && e.name === 'AbortError') return 'cancelado'; }
     }
-    baixar(blob, nome);
+    lista.forEach((a, i) => setTimeout(() => baixar(a.blob, a.nome), i * 400));
     const fone = String(telefone || '').replace(/\D/g, '');
     window.open('https://wa.me/' + fone + '?text=' + encodeURIComponent(texto), '_blank');
     return 'baixado';
