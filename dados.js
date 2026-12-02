@@ -22,3 +22,5 @@ window.DADOS = {
   ],
   transportadores: ['CIF Arrendatário', 'HC Soluções', 'LR - VICPALMA']
 };
+// Lista sempre em ordem alfabética no app (sem diferenciar maiúsculas e acentos), não importa a ordem acima.
+DADOS.fazendas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));

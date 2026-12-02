@@ -43,7 +43,7 @@
         '<p style="margin-top:22px"><button class="link" onclick="App.setModo(\'fazenda\')">Sou fazenda</button></p></main>';
     }
     const ps = filtrados();
-    const polos = [...new Set(DADOS.fazendas.map(f => f.polo))];
+    const polos = [...new Set(DADOS.fazendas.map(f => f.polo))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const cancelados = ps.filter(p => p.status === 'cancelado');
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
     return cab('<button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>') +
