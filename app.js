@@ -150,7 +150,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.Sinc.agendar(0); });
     // Outra aba do mesmo aparelho mudou os dados
     window.addEventListener('storage', e => { if (e.key === 'cff_pedidos') { renderSuave(); if (window.Campo) Campo.checarAviso(); } });
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }); }).catch(() => {});
     render();
     try { history.replaceState({ tela: estado.tela, params: estado.params }, ''); } catch (e) { }
     if (window.Nuvem && Nuvem.logado()) {
