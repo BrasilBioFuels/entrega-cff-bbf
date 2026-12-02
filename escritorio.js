@@ -142,7 +142,7 @@
       '<section class="det-col"><h3>Documentos</h3>' +
       '<div class="lbl">Nota fiscal</div>' + p.nfs.map((d, k) => docLinha('NF', d, k)).join('') + drop('NF') +
       '<div class="lbl" style="margin-top:14px">GTV</div>' + p.gtvs.map((d, k) => docLinha('GTV', d, k)).join('') + drop('GTV') +
-      (diverge ? '<div class="alerta">⚠ A NF soma ' + somaNF + ' t, mas o pedido é de ' + p.toneladas + ' t. Confira antes de enviar.</div>' : '') + (pesoCx ? '<div class="e-dica" style="margin-top:10px">Peso NF no Excel: <b>' + pesoCx.toLocaleString('pt-BR') + ' kg por caixa</b> (' + somaNF + ' t ÷ ' + p.caixas + ')</div>' : '') + '</section>' +
+      (diverge ? '<div class="alerta">⚠ A NF soma ' + somaNF + ' t, mas o pedido é de ' + p.toneladas + ' t. Confira antes de enviar.</div>' : '') + (pesoCx ? '<div class="e-dica" style="margin-top:10px">No Excel: ' + Regras.nfsPorCaixa(p.nfs, (p.caixasLista || []).length).map((c, i) => 'caixa ' + (i + 1) + ' → NF <b>' + E(c.numero || '—') + '</b>' + (c.pesoKg !== '' ? ' · <b>' + c.pesoKg.toLocaleString('pt-BR') + ' kg</b>' : '')).join('<br>') + '</div>' : '') + '</section>' +
       '<section class="det-col"><h3>Arquivo que será enviado</h3>' +
       '<div class="fname">' + E(App.nomeArquivoDe(p)) + '</div>' +
       '<div class="e-dica">Páginas: ' + (p.nfs.length + p.gtvs.length ? p.nfs.map(n => 'NF ' + E(n.numero)).concat(p.gtvs.map(g => 'GTV ' + E(g.numero))).join(' → ') : '—') + '</div>' +
