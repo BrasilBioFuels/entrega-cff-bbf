@@ -172,13 +172,12 @@
     const placa = normalizaPlaca(p.placa).replace('-', ' ');
     const transportadora = [curto, p.transportador, placa].filter(Boolean).join(' - ');
     const milhar = n => /^\d{4,}$/.test(String(n)) ? Number(n).toLocaleString('pt-BR') : String(n || '');
-    const porCaixa = nfsPorCaixa(p.nfs, (p.caixasLista || []).length);   // igual ao Excel: uma NF por caixa
-    const nfDaCaixa = i => String((porCaixa[i] || {}).numero || '').split(', ').map(milhar).filter(Boolean).join(', ');
+    const nf = (p.nfs || []).map(x => milhar(x.numero)).filter(Boolean).join(', ');
     const gtv = (p.gtvs || []).map(x => x.numero ? 'GTV-' + String(x.numero).replace(/[^0-9A-Za-z]/g, '') : '').filter(Boolean).join(', ');
     const dataEnvio = dataBR(p.enviadoEm || dataEnvioISO);
-    return (p.caixasLista || []).map((cx, i) => ({
+    return (p.caixasLista || []).map(cx => ({
       local: LOCAL_COLETA, arrendatario: cx.arrendatario || '', fazenda: (fazenda && fazenda.nome) || '', caixa: cx.numero || '',
-      dataCx: dataBR(p.data), transportadora, nf: nfDaCaixa(i), dataEnvio, gtv
+      dataCx: dataBR(p.data), transportadora, nf, dataEnvio, gtv
     }));
   }
   function nomeOrdemColeta(p, fazenda) {
