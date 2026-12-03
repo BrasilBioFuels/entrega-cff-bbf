@@ -190,6 +190,21 @@
       (nfs.length ? ' - NF ' + nfs.join(' e ') : '') + '.png';
   }
 
+  // NF já usada (decisão do gestor, 03/12/2026): o mesmo número não pode estar em dois pedidos.
+  // Compara só os dígitos, sem zeros à esquerda ("071.585" = "71585"). Pedido cancelado libera a NF.
+  // pedidoId/idx: a linha que está sendo editada (não conta contra ela mesma). Retorna o pedido onde já está, ou null.
+  const chaveNF = n => String(n == null ? '' : n).replace(/\D/g, '').replace(/^0+/, '');
+  function nfUsadaEm(numero, pedidos, pedidoId, idx) {
+    const k = chaveNF(numero);
+    if (!k) return null;
+    for (const p of pedidos || []) {
+      if (!p || p.status === 'cancelado') continue;
+      const achou = (p.nfs || []).some((n, i) => !(p.id === pedidoId && i === idx) && chaveNF(n && n.numero) === k);
+      if (achou) return p;
+    }
+    return null;
+  }
+
   // "VALMIR (2), CASTRO (1)" — na ordem em que aparecem
   function resumoArrendatarios(lista) {
     const c = {};
@@ -198,7 +213,7 @@
   }
 
   window.Regras = {
-    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();
