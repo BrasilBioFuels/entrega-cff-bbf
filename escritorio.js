@@ -264,8 +264,17 @@
   }
   function setCaixa(id, i, v) { const val = String(v).trim(); editar(id, p => { if (p.caixasLista[i]) p.caixasLista[i].numero = val; }, 'alterou nº da caixa ' + (i + 1) + ' para ' + (val || '(vazio)')); }
   function lista(p, tipo) { return tipo === 'NF' ? p.nfs : p.gtvs; }
+  // Mensagem quando a NF já está em outro pedido (ou em outra linha deste).
+  function msgNfUsada(numero, onde) {
+    const f = App.fazenda(onde.fazendaId) || {};
+    return 'A NF ' + numero + ' já foi usada ' + (onde.id && !Store.ehTemp(onde.id) ? 'no pedido #' + onde.id : 'em outro pedido') + ' (' + (f.nome || '') + ', ' + (Regras.STATUS[onde.status] || onde.status || '') + '). Não pode ser usada de novo.';
+  }
   function setDoc(id, tipo, idx, campo, v) {
     const val = campo === 'toneladas' ? (v === '' ? null : Number(v)) : String(v).trim();
+    if (tipo === 'NF' && campo === 'numero' && val) {
+      const onde = Regras.nfUsadaEm(val, Store.pedidos(), Store.pedido(id).id, idx);
+      if (onde) { App.toast(msgNfUsada(val, onde), 'erro'); App.render(); return; }   // volta o número anterior na tela
+    }
     editar(id, p => { const d = lista(p, tipo)[idx]; if (d) d[campo] = val; }, 'alterou ' + (campo === 'toneladas' ? 'toneladas da ' : 'nº da ') + tipo + ' para ' + (val == null || val === '' ? '(vazio)' : val));
   }
   async function removerDoc(id, tipo, idx) {
@@ -293,7 +302,11 @@
         }
         const lido = tipo === 'NF' ? Regras.lerNomeNF(f.name) : Regras.lerNomeGTV(f.name);
         const p0 = Store.pedido(id);
-        const dup = lido.numero && lista(p0, tipo).some(d => d.numero === lido.numero);
+        if (tipo === 'NF' && lido.numero) {
+          const onde = Regras.nfUsadaEm(lido.numero, Store.pedidos(), p0.id, -1);
+          if (onde) { recusados.push(msgNfUsada(lido.numero, onde)); continue; }
+        }
+        const dup = tipo === 'GTV' && lido.numero && lista(p0, tipo).some(d => d.numero === lido.numero);
         if (dup && !await App.confirmar('A ' + tipo + ' ' + lido.numero + ' já está anexada. Anexar de novo?', 'SIM', 'NÃO')) continue;
         let pdfId;
         App.toast('Enviando o arquivo para o servidor…');
@@ -306,7 +319,7 @@
         else App.toast('✔ ' + tipo + ' ' + lido.numero + ' anexada.', 'ok');
       }
     } finally { ocupado = false; }
-    if (recusados.length) App.toast(recusados.join('; ') + '.', 'erro');
+    if (recusados.length) App.toast(recusados.map(s => s.replace(/\.$/, '')).join('; ') + '.', 'erro');
   }
   async function previa(id) {
     try { Pdf.abrir(await Pdf.juntarPdfs(Store.pedido(id).nfs, Store.pedido(id).gtvs)); }
@@ -317,6 +330,14 @@
     const p = Store.pedido(id);
     const reenvio = p.status === 'enviado';
     if (!reenvio && !Regras.podeEnviar(p).ok) { App.toast('Falta: ' + Regras.podeEnviar(p).falta.join(', '), 'alerta'); return; }
+    if (!reenvio) {
+      // Última conferência antes de enviar: alguém pode ter usado a mesma NF em outro pedido nesse meio tempo.
+      try { await Store.Sinc.rodar(); } catch (e) { }
+      for (let i = 0; i < p.nfs.length; i++) {
+        const onde = Regras.nfUsadaEm(p.nfs[i].numero, Store.pedidos(), Store.pedido(id).id, i);
+        if (onde) { App.toast(msgNfUsada(p.nfs[i].numero, onde) + ' Troque a NF antes de enviar.', 'erro'); App.render(); return; }
+      }
+    }
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
     if (!reenvio && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge') {
       if (!await App.confirmar('A NF soma ' + somaNF + ' t e o pedido é de ' + p.toneladas + ' t. Enviar mesmo assim?', 'SIM, ENVIAR', 'NÃO, VOU CONFERIR')) return;
