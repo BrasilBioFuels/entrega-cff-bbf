@@ -75,7 +75,7 @@
       '<div class="tk-arr">' + E(Regras.resumoArrendatarios(p.caixasLista)) + '</div>' +
       (p.atendimentoDireto ? '<div class="tk-direto">⚡ atendimento direto</div>' : '') +
       (p.status === 'documentos' || p.status === 'pronto' ? '<div class="tk-docs">' + ok('NF', p.nfs.length) + ' · ' + ok('GTV', p.gtvs.length) + ' · ' + ok('placa', Regras.placaValida(p.placa)) + '</div>' : '') +
-      (p.status === 'enviado' ? '<div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + '</div>' : '') +
+      (p.status === 'enviado' ? '<div class="tk-nf">NF ' + E(p.nfs.map(n => n.numero).filter(Boolean).join(', ') || '—') + '</div><div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + '</div>' : '') +
       (p.pendenteSinal ? '<div class="tk-docs">📶 aguardando sinal da fazenda</div>' : '') + '</button>';
   }
   function alternarPrimeiro() { primeiroAcesso = !primeiroAcesso; App.render(); }
