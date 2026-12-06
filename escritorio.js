@@ -11,6 +11,8 @@
     { st: 'enviado', tit: '📤 Enviados' }
   ];
   function usuario() { return App.sessao().usuario; }
+  // Gustavo e Izael (marcado no servidor; decisão do gestor, 06/12/2026)
+  function ehAprovador() { return !!(window.Nuvem && Nuvem.logado() && Nuvem.perfil() && Nuvem.perfil().aprovador); }
   function destinoNome(d) { return Regras.DESTINOS[d] ? Regras.DESTINOS[d].nome : d; }
   function filtrados() {
     const b = filtro.busca.trim().toLowerCase();
@@ -24,7 +26,33 @@
   }
   function cab(sub) {
     return '<header class="e-top"><div class="e-marca"><img src="logo-bbf.png" alt="Brasil BioFuels"><div>Entrega de CFF BBF <span>Painel do escritório</span></div></div>' +
-      '<div class="e-acoes">' + (sub || '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>' : '') + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
+      '<div class="e-acoes">' + sinoAprovacoes() + (sub || '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>' : '') + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
+  }
+
+  function sinoAprovacoes() {
+    if (!usuario() || !ehAprovador()) return '';
+    const n = Regras.aguardandoAprovacao(Store.pedidos()).length;
+    return n ? '<button class="btn-e btn-e-sino" onclick="Esc.verAprovacoes()" title="Pedidos de alteração aguardando você ou o Izael/Gustavo">🔔 Aprovações <b>' + n + '</b></button>' : '';
+  }
+  function verAprovacoes() {
+    if (App.estado.tela !== 'e_fila') App.ir('e_fila');
+    setTimeout(() => { const el = document.getElementById('aprovacoes'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+  }
+  // Lista do aprovador, no topo da fila
+  function blocoAprovacoes() {
+    if (!ehAprovador()) return '';
+    const l = Regras.aguardandoAprovacao(Store.pedidos());
+    if (!l.length) return '';
+    return '<section class="aprov-lista" id="aprovacoes"><h3>🔔 Pedidos de alteração aguardando aprovação (' + l.length + ')</h3>' +
+      l.map(p => {
+        const s = p.solicitacaoAlteracao, f = App.fazenda(p.fazendaId) || {};
+        return '<div class="aprov-item"><div class="aprov-txt"><b>#' + E(p.id) + ' · ' + E(f.nome) + '</b> · ' + destinoNome(p.destino) + ' · ' + E(p.placa) +
+          '<br>Pedido por <b>' + E(s.solicitante) + '</b> em ' + App.horaCurta(s.em) + ' · <b>' + E(s.motivo) + '</b>' +
+          (s.explicacao ? '<div class="aprov-expl">“' + E(s.explicacao) + '”</div>' : '') + '</div>' +
+          '<div class="aprov-bts"><button class="btn-e btn-e-verde" onclick="Esc.decidir(\'' + p.id + '\',true)">✔ Aprovar</button>' +
+          '<button class="btn-e btn-e-verm" onclick="Esc.decidir(\'' + p.id + '\',false)">✖ Recusar</button>' +
+          '<button class="link" onclick="App.ir(\'e_pedido\',{id:\'' + p.id + '\'})">abrir o pedido</button></div></div>';
+      }).join('') + '</section>';
   }
 
   // ---------- ENTRADA (e-mail e senha de cada pessoa)
@@ -47,7 +75,7 @@
     const cancelados = ps.filter(p => p.status === 'cancelado');
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
     return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>') +
-      '<main class="e-body"><div class="e-filtros">' +
+      '<main class="e-body">' + blocoAprovacoes() + '<div class="e-filtros">' +
       '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
       '<select onchange="Esc.filtrar(\'polo\',this.value)" aria-label="Polo"><option value="">Todos os polos</option>' + polos.map(p => '<option' + (filtro.polo === p ? ' selected' : '') + '>' + E(p) + '</option>').join('') + '</select>' +
       '<input type="search" placeholder="Buscar fazenda, placa, NF, arrendatário…" value="' + E(filtro.busca) + '" oninput="Esc.buscar(this.value)" id="busca">' +
@@ -77,6 +105,7 @@
       (p.status === 'documentos' || p.status === 'pronto' ? '<div class="tk-docs">' + ok('NF', p.nfs.length) + ' · ' + ok('GTV', p.gtvs.length) + ' · ' + ok('placa', Regras.placaValida(p.placa)) + '</div>' : '') +
       (p.status === 'enviado' ? '<div class="tk-nf">NF ' + E(p.nfs.map(n => n.numero).filter(Boolean).join(', ') || '—') + '</div><div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + (p.alteracoes && p.alteracoes.length ? ' · alterado ' + p.alteracoes.length + 'x' : '') + '</div>' : '') +
       (p.status === 'enviado' && p.edicaoLiberada ? '<div class="tk-alt">✏ em alteração (' + E(p.edicaoLiberada.solicitante) + ')</div>' : '') +
+      (Regras.solicitacaoPendente(p) ? '<div class="tk-alt">⏳ alteração aguardando aprovação (' + E(p.solicitacaoAlteracao.solicitante) + ')</div>' : '') +
       (p.pendenteSinal ? '<div class="tk-docs">📶 aguardando sinal da fazenda</div>' : '') + '</button>';
   }
   function alternarPrimeiro() { primeiroAcesso = !primeiroAcesso; App.render(); }
@@ -204,12 +233,20 @@
     const pe = Regras.podeEnviar(p);
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
     const diverge = p.nfs.length && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge';
+    const divs = Regras.divergenciasDocs(p, Store.diaISO(0));
+    const sol = p.solicitacaoAlteracao || null;
     const caixasInputs = (p.caixasLista || []).map((c, k) => '<label class="cx"><span>Caixa ' + (k + 1) + ' · ' + E(c.arrendatario) + '</span><input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="nº da caixa (sem nº = TBD)" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></label>');
     const pesoCx = somaNF > 0 && p.caixas ? Math.round(somaNF * 1000 / p.caixas) : 0;
     const docLinha = (tipo, d, idx) => '<div class="doc-l">' +
       '<span class="doc-ic">' + (d.pdfId ? '📄' : '🗒') + '</span><div class="doc-campos">' +
       '<label>Nº ' + tipo + '<input data-k="' + tipo + idx + 'n" value="' + E(d.numero || '') + '" onchange="Esc.setDoc(\'' + p.id + '\',\'' + tipo + '\',' + idx + ',\'numero\',this.value)"' + dis + '></label>' +
       (tipo === 'NF' ? '<label>Toneladas<input data-k="' + tipo + idx + 't" type="number" min="0" step="0.01" value="' + E(d.toneladas || '') + '" onchange="Esc.setDoc(\'' + p.id + '\',\'NF\',' + idx + ',\'toneladas\',this.value)"' + dis + '></label>' : '') +
+      // Indústria do documento: na GTV vem lida do PDF; na NF (ou GTV que não deu para ler) o funcionário marca.
+      (d.destinoLido
+        ? '<div class="doc-lido">Lido da GTV: <b>' + destinoNome(d.destino) + '</b>' + (d.placaLida ? ' · placa <b>' + E(d.placaLida) + '</b>' : '') + (d.validoAte ? ' · válida até <b>' + Regras.dataBR(d.validoAte) + '</b>' : '') + '</div>'
+        : '<label class="doc-ind' + (d.destino ? '' : ' falta-ind') + '">Indústria<select onchange="Esc.setDocDestino(\'' + p.id + '\',\'' + tipo + '\',' + idx + ',this.value)"' + dis + '><option value="">— marcar —</option>' +
+          Object.keys(Regras.DESTINOS).map(k => '<option value="' + k + '"' + (d.destino === k ? ' selected' : '') + '>' + destinoNome(k) + '</option>').join('') + '</select></label>' +
+          (tipo === 'GTV' && d.pdfId && !d.destinoLido && (d.placaLida || d.validoAte) ? '<div class="doc-lido">Lido da GTV: ' + (d.placaLida ? 'placa <b>' + E(d.placaLida) + '</b> ' : '') + (d.validoAte ? '· válida até <b>' + Regras.dataBR(d.validoAte) + '</b>' : '') + '</div>' : '')) +
       '<small>' + (d.pdfId ? E(d.arquivo || 'arquivo anexado') : 'exemplo, sem arquivo') + ' · ' + E(d.por || '') + ' ' + App.horaCurta(d.em) + '</small></div>' +
       (trava ? '' : '<button class="doc-x" title="Remover" onclick="Esc.removerDoc(\'' + p.id + '\',\'' + tipo + '\',' + idx + ')">✖</button>') + '</div>';
     const drop = tipo => trava ? '' : '<label class="drop" data-tipo="' + tipo + '" ondragover="event.preventDefault();this.classList.add(\'sobre\')" ondragleave="this.classList.remove(\'sobre\')" ondrop="Esc.soltar(event,\'' + p.id + '\',\'' + tipo + '\')">' +
@@ -220,7 +257,7 @@
       '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div></div>' +
       '<div class="det">' +
       '<section class="det-col"><h3>Dados do caminhão</h3>' +
-      '<label>Destino<select onchange="Esc.setCampo(\'' + p.id + '\',\'destino\',this.value)"' + dis + '>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (p.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select></label>' +
+      '<label>Destino<select data-k="destino" onchange="Esc.setCampo(\'' + p.id + '\',\'destino\',this.value)"' + dis + '>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (p.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select></label>' +
       '<label>Dia<input data-k="data" type="date" value="' + E(p.data) + '" onchange="Esc.setCampo(\'' + p.id + '\',\'data\',this.value)"' + dis + '></label>' +
       '<label>Toneladas<input data-k="ton" type="number" min="1" step="1" value="' + p.toneladas + '" onchange="Esc.setCampo(\'' + p.id + '\',\'toneladas\',this.value)"' + dis + '></label>' +
       '<label>Placa<input data-k="placa" value="' + E(p.placa) + '" placeholder="ABC-1D23" maxlength="8" onchange="Esc.setCampo(\'' + p.id + '\',\'placa\',this.value)"' + dis + '></label>' +
@@ -229,6 +266,7 @@
       '<section class="det-col"><h3>Documentos</h3>' +
       '<div class="lbl">Nota fiscal</div>' + p.nfs.map((d, k) => docLinha('NF', d, k)).join('') + drop('NF') +
       '<div class="lbl" style="margin-top:14px">GTV</div>' + p.gtvs.map((d, k) => docLinha('GTV', d, k)).join('') + drop('GTV') +
+      (divs.length && p.status !== 'cancelado' ? '<div class="alerta alerta-div">⚠ <b>Confira antes de enviar:</b><br>' + divs.map(E).join('<br>') + '</div>' : '') +
       (diverge ? '<div class="alerta">⚠ A NF soma ' + somaNF + ' t, mas o pedido é de ' + p.toneladas + ' t. Confira antes de enviar.</div>' : '') + (pesoCx ? '<div class="e-dica" style="margin-top:10px">No Excel: ' + Regras.nfsPorCaixa(p.nfs, (p.caixasLista || []).length).map((c, i) => 'caixa ' + (i + 1) + ' → NF <b>' + E(c.numero || '—') + '</b>' + (c.pesoKg !== '' ? ' · <b>' + c.pesoKg.toLocaleString('pt-BR') + ' kg</b>' : '')).join('<br>') + '</div>' : '') + '</section>' +
       '<section class="det-col"><h3>Arquivo que será enviado</h3>' +
       '<div class="fname">' + E(App.nomeArquivoDe(p)) + '</div>' +
@@ -246,8 +284,16 @@
         : p.status === 'enviado'
         ? '<div class="ok-box">✔ Enviado em ' + App.horaCurta(p.enviadoEm) + '</div>' +
           (lib ? '<div class="alt-box">✏ Em alteração por <b>' + E(lib.solicitante) + '</b> (aprovada por ' + E(lib.aprovador) + ' · ' + E(lib.motivo) + ').</div>'
-            : '<button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>' +
-              '<button class="btn-e" onclick="Esc.pedirAlteracao(\'' + p.id + '\')">✏ Alterar este pedido <small>(precisa da senha do Izael ou do Gustavo)</small></button>')
+            : Regras.solicitacaoPendente(p)
+            ? '<div class="alt-box alt-espera">⏳ <b>' + E(sol.solicitante) + '</b> pediu para alterar em ' + App.horaCurta(sol.em) + ' · <b>' + E(sol.motivo) + '</b>' +
+                (sol.explicacao ? '<br>“' + E(sol.explicacao) + '”' : '') + '<br><small>Aguardando a aprovação do Gustavo ou do Izael.</small></div>' +
+              (ehAprovador() ? '<button class="btn-e btn-e-verde" onclick="Esc.decidir(\'' + p.id + '\',true)">✔ Aprovar a alteração</button><button class="btn-e btn-e-verm" onclick="Esc.decidir(\'' + p.id + '\',false)">✖ Recusar</button>' : '') +
+              (sol.solicitante === usuario() ? '<button class="link" onclick="Esc.desistir(\'' + p.id + '\')">Desistir do pedido de alteração</button>' : '')
+            : (sol && sol.status === 'recusada' && sol.solicitante === usuario() ? '<div class="alerta">✖ Seu pedido de alteração foi recusado por <b>' + E(sol.decididoPor) + '</b>' + (sol.resposta ? ': “' + E(sol.resposta) + '”' : '') + '</div>' : '') +
+              '<button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>' +
+              (ehAprovador()
+                ? '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Alterar este pedido <small>(você é aprovador: libera na hora)</small></button>'
+                : '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Pedir para alterar este pedido <small>(o Gustavo ou o Izael aprovam pelo app)</small></button>'))
         : p.status === 'cancelado' ? '<div class="alerta">Pedido cancelado.</div>'
           : (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR PELO WHATSAPP</button>' +
@@ -260,7 +306,7 @@
   function editar(id, fn, acao) {
     const p = Store.pedido(id);
     if (!Regras.podeAlterar(p, usuario())) {
-      App.toast(p && p.status === 'enviado' ? 'Pedido já enviado: para alterar, peça a aprovação (senha do Izael ou do Gustavo).' : 'Este pedido não pode mais ser alterado.', 'alerta');
+      App.toast(p && p.status === 'enviado' ? 'Pedido já enviado: para alterar, toque em "Pedir para alterar" (o Gustavo ou o Izael aprovam pelo app).' : 'Este pedido não pode mais ser alterado.', 'alerta');
       App.render(); return null;
     }
     fn(p);
@@ -301,6 +347,37 @@
     }
     editar(id, p => { const d = lista(p, tipo)[idx]; if (d) d[campo] = val; }, 'alterou ' + (campo === 'toneladas' ? 'toneladas da ' : 'nº da ') + tipo + ' para ' + (val == null || val === '' ? '(vazio)' : val));
   }
+  function setDocDestino(id, tipo, idx, v) {
+    const d = lista(Store.pedido(id), tipo)[idx];
+    if (!d) return;
+    editar(id, p => { const x = lista(p, tipo)[idx]; if (x) x.destino = v || ''; }, 'marcou a indústria da ' + tipo + ' ' + (d.numero || '') + ': ' + (v ? destinoNome(v) : '(nenhuma)'));
+  }
+  // Janela "vai para qual indústria?" — retorna a chave do destino, ou null se desistiu.
+  function escolherIndustria(pergunta) {
+    return new Promise(ok => {
+      const m = document.getElementById('modal');
+      m.innerHTML = '<div class="modal-box modal-aprov"><h3>🏭 ' + E(pergunta) + '</h3>' +
+        '<p class="modal-txt" style="font-size:15px">Olhe na nota o destinatário/endereço de entrega. O app vai comparar com a indústria da solicitação antes de enviar.</p>' +
+        Object.keys(Regras.DESTINOS).map(k => '<button class="btn btn-verde" data-d="' + k + '">' + destinoNome(k) + '</button>').join('') +
+        '<button class="btn btn-cinza" data-d="">NÃO ANEXAR</button></div>';
+      m.hidden = false;
+      m.onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; m.hidden = true; m.innerHTML = ''; m.onclick = null; ok(b.dataset.d || null); };
+    });
+  }
+  // Trava da conferência: mostra o que não bate. Retorna 'ciente' | 'corrigir' | null (cancelou).
+  function avisoDivergencia(divs) {
+    return new Promise(ok => {
+      const m = document.getElementById('modal');
+      m.innerHTML = '<div class="modal-box modal-aprov"><h3>⚠ Os documentos não batem com a solicitação</h3>' +
+        '<ul class="div-lista">' + divs.map(d => '<li>' + E(d) + '</li>').join('') + '</ul>' +
+        '<button class="btn btn-verde" data-r="corrigir">CORRIGIR A SOLICITAÇÃO</button>' +
+        '<button class="btn btn-amarelo" data-r="ciente">ESTOU CIENTE, ENVIAR ASSIM</button>' +
+        '<button class="btn btn-cinza" data-r="">CANCELAR</button>' +
+        '<p class="modal-txt" style="font-size:13px">"Estou ciente" fica registrado no histórico com o seu nome.</p></div>';
+      m.hidden = false;
+      m.onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; m.hidden = true; m.innerHTML = ''; m.onclick = null; ok(b.dataset.r || null); };
+    });
+  }
   async function removerDoc(id, tipo, idx) {
     const d = lista(Store.pedido(id), tipo)[idx];
     if (!await App.confirmar('Remover a ' + tipo + ' ' + (d.numero || '') + ' deste pedido?', 'SIM, REMOVER', 'NÃO')) return;
@@ -318,15 +395,26 @@
     try {
       for (const f of arqs) {
         if (!Regras.ehPdf(f.name, f.type)) { recusados.push('"' + f.name + '" não é PDF'); continue; }
-        try { await PDFLib.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); }
+        let buf;
+        try { buf = await f.arrayBuffer(); await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true }); }
         catch (e) { recusados.push('"' + f.name + '" está danificado'); continue; }
+        // GTV: lê destino, placa, nº e validade de dentro do PDF (conferência antes de enviar, 06/12/2026)
+        let gtvLida = {};
+        if (tipo === 'GTV') { try { gtvLida = Regras.interpretarGTV(await Pdf.textoDoPdf(buf.slice(0))); } catch (e) { gtvLida = {}; } }
         // Avisa se parece ser o tipo errado (ex.: GTV no campo de NF)
         const pareceGTV = /GTV/i.test(f.name), pareceNF = /(^|[^A-Z])NF/i.test(f.name);
         if ((tipo === 'NF' && pareceGTV && !pareceNF) || (tipo === 'GTV' && pareceNF && !pareceGTV)) {
           if (!await App.confirmar('O arquivo "' + f.name + '" parece ser ' + (tipo === 'NF' ? 'uma GTV' : 'uma NF') + '. Anexar como ' + tipo + ' mesmo assim?', 'SIM, ANEXAR', 'NÃO')) continue;
         }
         const lido = tipo === 'NF' ? Regras.lerNomeNF(f.name) : Regras.lerNomeGTV(f.name);
+        if (tipo === 'GTV' && !lido.numero && gtvLida.numero) lido.numero = gtvLida.numero;
         const p0 = Store.pedido(id);
+        // NF: o PDF não traz texto legível, então quem anexa diz para qual indústria ela vai.
+        let destNF = '';
+        if (tipo === 'NF') {
+          destNF = await escolherIndustria('Esta NF ' + (lido.numero || '"' + f.name + '"') + ' vai para qual indústria?');
+          if (destNF === null) continue;
+        }
         if (lido.numero) {
           const onde = usadoEm(tipo, lido.numero, p0.id, -1);
           if (onde) { recusados.push(msgDocUsado(tipo, lido.numero, onde)); continue; }
@@ -335,10 +423,14 @@
         App.toast('Enviando o arquivo para o servidor…');
         try { pdfId = await Store.guardarPdf(f, p0.fazendaId); }
         catch (e) { recusados.push('"' + f.name + '" não foi enviado (' + App.msgErro(e) + ')'); continue; }
-        editar(id, p => {
-          lista(p, tipo).push({ pdfId, arquivo: f.name, numero: lido.numero || '', toneladas: tipo === 'NF' ? (lido.toneladas || null) : undefined, por: usuario(), em: Store.agora() });
-        }, 'anexou ' + tipo + ' ' + (lido.numero || f.name));
+        const doc = { pdfId, arquivo: f.name, numero: lido.numero || '', toneladas: tipo === 'NF' ? (lido.toneladas || null) : undefined, por: usuario(), em: Store.agora() };
+        if (tipo === 'NF') doc.destino = destNF;
+        else Object.assign(doc, { destino: gtvLida.destino || '', destinoLido: !!gtvLida.destino, placaLida: gtvLida.placa || '', validoAte: gtvLida.validoAte || '' });
+        const leu = tipo === 'GTV' ? [gtvLida.destino && 'indústria ' + destinoNome(gtvLida.destino), gtvLida.placa && 'placa ' + gtvLida.placa, gtvLida.validoAte && 'válida até ' + Regras.dataBR(gtvLida.validoAte)].filter(Boolean) : [];
+        editar(id, p => { lista(p, tipo).push(doc); },
+          'anexou ' + tipo + ' ' + (lido.numero || f.name) + (tipo === 'NF' && destNF ? ' (indústria marcada: ' + destinoNome(destNF) + ')' : '') + (leu.length ? ' (lido da GTV: ' + leu.join(', ') + ')' : ''));
         if (!lido.numero) App.toast('Anexado. Digite o nº da ' + tipo + ' no campo ao lado.', 'alerta');
+        else if (tipo === 'GTV' && !gtvLida.destino) App.toast('GTV ' + lido.numero + ' anexada, mas não consegui ler a indústria no PDF. Marque a indústria no campo ao lado.', 'alerta');
         else App.toast('✔ ' + tipo + ' ' + lido.numero + ' anexada.', 'ok');
       }
     } finally { ocupado = false; }
@@ -365,10 +457,26 @@
         }
       }
     }
+    // Conferência dos documentos com a solicitação: indústria, placa, GTV vencida (decisão do gestor, 06/12/2026)
+    let ciente = null;
+    if (!reenvio) {
+      const divs = Regras.divergenciasDocs(Store.pedido(id), Store.diaISO(0));
+      if (divs.length) {
+        const r = await avisoDivergencia(divs);
+        if (!r) return;
+        if (r === 'corrigir') {
+          App.toast('Corrija a indústria ou a placa da solicitação (ou troque o documento) e envie de novo.', 'alerta');
+          App.render();
+          setTimeout(() => { const el = document.querySelector(/placa/.test(divs.join(' ')) && !/vai para/.test(divs.join(' ')) ? '[data-k="placa"]' : '[data-k="destino"]'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 60);
+          return;
+        }
+        ciente = divs;
+      }
+    }
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
     if (!reenvio && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge') {
       if (!await App.confirmar('A NF soma ' + somaNF + ' t e o pedido é de ' + p.toneladas + ' t. Enviar mesmo assim?', 'SIM, ENVIAR', 'NÃO, VOU CONFERIR')) return;
-    } else if (!reenvio) {
+    } else if (!reenvio && !ciente) {   // quem já confirmou "Estou ciente" não precisa confirmar de novo
       const f = App.fazenda(p.fazendaId);
       const txt = (como === 'app' ? (alteracao ? 'Liberar a ALTERAÇÃO no app da fazenda ' : 'Liberar no app da fazenda ') : (alteracao ? 'Enviar a ALTERAÇÃO pelo WhatsApp para a fazenda ' : 'Enviar pelo WhatsApp para a fazenda ')) + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.');
       if (!await App.confirmar(txt, como === 'app' ? 'SIM, LIBERAR' : 'SIM, ENVIAR', 'NÃO')) return;
@@ -386,6 +494,10 @@
         if (res === 'cancelado') { App.toast('Envio cancelado. Nada foi marcado.', 'alerta'); return; }
       }
       const q = Store.pedido(id);
+      if (ciente) {
+        (q.cienteDivergencias = q.cienteDivergencias || []).push({ por: usuario(), em: Store.agora(), itens: ciente });
+        q.historico.push({ usuario: usuario(), acao: 'confirmou "Estou ciente" e enviou com divergência: ' + ciente.join(' '), em: Store.agora() });
+      }
       let sufixo = '';
       if (alteracao) {
         // Fecha a alteração: guarda quem pediu, quem aprovou, o motivo e o que mudou; o pedido volta a ficar travado.
@@ -403,54 +515,97 @@
     finally { ocupado = false; }
   }
   // ---------- Alteração de pedido já enviado (decisão do gestor, 06/12/2026)
-  // Precisa da senha de aprovação do coordenador (Izael) ou do gestor (Gustavo). A senha é conferida
-  // no servidor (nunca fica no app) e cada tentativa fica registrada lá.
+  // Sem senha: quem é do escritório PEDE (motivo + explicação); o Gustavo ou o Izael aprovam/recusam
+  // pelo próprio login. Pedido, decisão e histórico são gravados pelo servidor (função no Supabase).
+  // Aprovador que quer alterar: liberação direta, registrada do mesmo jeito.
   const MOTIVOS = ['GTV vencida (nova GTV)', 'Carga mudou de indústria (nova NF)', 'Outro motivo'];
-  function formAprovacao(p) {
+  // Janela com formulário; enviar(valores) faz o trabalho e devolve a mensagem de erro (ou nada se deu certo).
+  function janela(titulo, corpo, botao, enviar) {
     return new Promise(ok => {
       const m = document.getElementById('modal');
-      m.innerHTML = '<form class="modal-box modal-aprov" autocomplete="off"><h3>✏ Alterar pedido já enviado</h3>' +
-        '<p class="modal-txt" style="font-size:15px">Pedido #' + E(p.id) + ' · ' + E((App.fazenda(p.fazendaId) || {}).nome) + '. Para liberar a alteração, o <b>Izael</b> ou o <b>Gustavo</b> digita a senha de aprovação.</p>' +
-        '<label>Motivo<select name="motivo">' + MOTIVOS.map(x => '<option>' + E(x) + '</option>').join('') + '</select></label>' +
-        '<label>Detalhe (opcional)<input name="detalhe" maxlength="120" placeholder="ex.: GTV 15183753D venceu em 05/12"></label>' +
-        '<label>Senha de aprovação<input name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>' +
-        '<p class="modal-erro" hidden></p>' +
-        '<button class="btn btn-verde" type="submit">APROVAR ALTERAÇÃO</button><button class="btn btn-cinza" type="button" data-r="0">CANCELAR</button></form>';
+      m.innerHTML = '<form class="modal-box modal-aprov" autocomplete="off"><h3>' + titulo + '</h3>' + corpo +
+        '<p class="modal-erro" hidden></p><button class="btn btn-verde" type="submit">' + botao + '</button><button class="btn btn-cinza" type="button" data-r="0">CANCELAR</button></form>';
       m.hidden = false;
       const form = m.querySelector('form'), erro = m.querySelector('.modal-erro');
       const fechar = v => { m.hidden = true; m.innerHTML = ''; m.onclick = null; ok(v); };
-      m.onclick = e => { if (e.target.closest('[data-r="0"]')) fechar(null); };
-      form.pin.focus();
+      m.onclick = e => { if (e.target.closest('[data-r="0"]')) fechar(false); };
+      const primeiro = form.querySelector('textarea,input,select'); if (primeiro) primeiro.focus();
       form.onsubmit = async e => {
         e.preventDefault();
-        const pin = form.pin.value.trim();
-        const motivo = form.motivo.value + (form.detalhe.value.trim() ? ' — ' + form.detalhe.value.trim() : '');
-        if (!pin) return;
-        const b = form.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Conferindo a senha…'; erro.hidden = true;
-        try {
-          const aprovador = await Nuvem.aprovarEdicao(pin, p.id, motivo);
-          if (aprovador) { fechar({ aprovador, motivo }); return; }
-          erro.textContent = 'Senha de aprovação incorreta. A tentativa ficou registrada.';
-        } catch (x) { erro.textContent = x.codigo === 'rede' ? 'Sem internet: a senha só pode ser conferida com conexão.' : App.msgErro(x); }
-        erro.hidden = false; form.pin.value = ''; form.pin.focus();
-        b.disabled = false; b.textContent = 'APROVAR ALTERAÇÃO';
+        const b = form.querySelector('button[type=submit]'); b.disabled = true; erro.hidden = true;
+        let msg;
+        try { msg = await enviar(form); } catch (x) { msg = x.codigo === 'rede' ? 'Sem internet: isto precisa de conexão.' : App.msgErro(x); }
+        if (!msg) { fechar(true); return; }
+        erro.textContent = msg; erro.hidden = false; b.disabled = false;
       };
     });
   }
-  async function pedirAlteracao(id) {
+  const aposServidor = async () => { try { await Store.Sinc.rodar(); } catch (e) { } App.render(); };
+  async function solicitarAlteracao(id) {
     const p = Store.pedido(id);
     if (!p || p.status !== 'enviado') return;
     if (p.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + p.edicaoLiberada.solicitante + '.', 'alerta'); return; }
-    const r = await formAprovacao(p);
-    if (!r) return;
-    const q = Store.pedido(id);
-    if (q.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + q.edicaoLiberada.solicitante + '.', 'alerta'); App.render(); return; }
-    q.edicaoLiberada = { aprovador: r.aprovador, solicitante: usuario(), motivo: r.motivo, em: Store.agora(), mudancas: [] };
-    q.historico.push({ usuario: usuario(), acao: 'abriu alteração do pedido já enviado — aprovada por ' + r.aprovador + ' · motivo: ' + r.motivo, em: Store.agora() });
-    App.salvarPedido(q);
-    App.toast('✔ Alteração aprovada por ' + r.aprovador + '. Agora você pode trocar GTV, NF e os dados do caminhão.', 'ok');
-    App.render();
+    const aprov = ehAprovador();
+    const f = App.fazenda(p.fazendaId) || {};
+    const ok = await janela('✏ ' + (aprov ? 'Alterar' : 'Pedir para alterar') + ' o pedido #' + E(p.id),
+      '<p class="modal-txt" style="font-size:15px">' + E(f.nome) + ' · ' + destinoNome(p.destino) + ' · ' + E(p.placa) + '. ' +
+        (aprov ? 'Você é aprovador: a alteração é liberada na hora e fica registrada.' : 'O <b>Gustavo</b> e o <b>Izael</b> recebem o pedido no app. Quando um deles aprovar, você consegue alterar.') + '</p>' +
+      '<label>Motivo<select name="motivo">' + MOTIVOS.map(x => '<option>' + E(x) + '</option>').join('') + '</select></label>' +
+      '<label>Explicação' + (aprov ? ' (opcional)' : '') + '<textarea name="expl" rows="3" maxlength="500" placeholder="ex.: preciso trocar a nota fiscal porque a carga mudou para Concórdia"' + (aprov ? '' : ' required') + '></textarea></label>',
+      aprov ? 'LIBERAR A ALTERAÇÃO' : 'ENVIAR PEDIDO DE APROVAÇÃO',
+      async form => {
+        const expl = form.expl.value.trim();
+        if (!aprov && !expl) return 'Escreva a explicação para quem vai aprovar.';
+        await Nuvem.solicitarAlteracao(p.id, form.motivo.value, expl);
+      });
+    if (!ok) return;
+    App.toast(aprov ? '✔ Alteração liberada. Agora você pode trocar GTV, NF e os dados do caminhão.' : '✔ Pedido enviado. Você será avisado aqui quando o Gustavo ou o Izael decidirem.', 'ok');
+    await aposServidor();
   }
+  async function decidir(id, aprovar) {
+    const p = Store.pedido(id);
+    if (!Regras.solicitacaoPendente(p)) { App.toast('Esta solicitação não está mais aguardando.', 'alerta'); App.render(); return; }
+    const s = p.solicitacaoAlteracao;
+    const ok = await janela((aprovar ? '✔ Aprovar' : '✖ Recusar') + ' a alteração do pedido #' + E(p.id),
+      '<p class="modal-txt" style="font-size:15px"><b>' + E(s.solicitante) + '</b> pediu: <b>' + E(s.motivo) + '</b>' + (s.explicacao ? '<br>“' + E(s.explicacao) + '”' : '') + '</p>' +
+      '<label>' + (aprovar ? 'Recado para quem pediu (opcional)' : 'Motivo da recusa') + '<textarea name="resp" rows="2" maxlength="300"' + (aprovar ? '' : ' required') + '></textarea></label>',
+      aprovar ? 'APROVAR' : 'RECUSAR',
+      async form => {
+        const r = form.resp.value.trim();
+        if (!aprovar && !r) return 'Escreva o motivo da recusa.';
+        await Nuvem.decidirAlteracao(p.id, aprovar, r);
+      });
+    if (!ok) return;
+    App.toast(aprovar ? '✔ Aprovada. ' + s.solicitante + ' já pode alterar o pedido.' : 'Recusada. ' + s.solicitante + ' vai ver o motivo.', 'ok');
+    await aposServidor();
+  }
+  async function desistir(id) {
+    if (!await App.confirmar('Desistir do pedido de alteração?', 'SIM, DESISTIR', 'NÃO')) return;
+    try { await Nuvem.cancelarSolicitacao(id); App.toast('Pedido de alteração cancelado.'); }
+    catch (e) { App.toast(App.msgErro(e), 'erro'); }
+    await aposServidor();
+  }
+  // Avisos no app quando chega pedido novo (aprovador) ou sai a decisão (quem pediu).
+  let vistos = null;
+  function conferirAvisos() {
+    if (!usuario() || App.modo() !== 'escritorio') return;
+    const atual = {};
+    Store.pedidos().forEach(p => { const s = p.solicitacaoAlteracao; if (s && s.em) atual[p.id + '|' + s.em] = s.status; });
+    if (vistos) {
+      Object.keys(atual).forEach(k => {
+        if (vistos[k] === atual[k]) return;
+        const [id] = k.split('|'); const p = Store.pedido(id); const s = p && p.solicitacaoAlteracao; if (!s) return;
+        if (s.status === 'pendente' && ehAprovador() && s.solicitante !== usuario())
+          App.toast('🔔 ' + s.solicitante + ' pediu para alterar o pedido #' + id + ': ' + s.motivo + '. Veja em "Aprovações".', 'alerta');
+        else if (vistos[k] === 'pendente' && s.solicitante === usuario() && (s.status === 'aprovada' || s.status === 'recusada'))
+          App.toast(s.status === 'aprovada' ? '✔ ' + s.decididoPor + ' aprovou a sua alteração do pedido #' + id + '. Já pode alterar.' : '✖ ' + s.decididoPor + ' recusou a sua alteração do pedido #' + id + (s.resposta ? ': ' + s.resposta : '') + '.', s.status === 'aprovada' ? 'ok' : 'erro');
+      });
+    }
+    vistos = atual;
+  }
+  window.addEventListener('cff-sincronizou', conferirAvisos);
+  // Quem já estava logado antes desta versão: confere se é aprovador e redesenha se mudou.
+  setTimeout(async () => { try { if (window.Nuvem && Nuvem.conferirAprovador && await Nuvem.conferirAprovador()) App.render(); } catch (e) { } conferirAvisos(); }, 1500);
   async function encerrarAlteracao(id) {
     const p = Store.pedido(id);
     if (!p || !p.edicaoLiberada || p.edicaoLiberada.solicitante !== usuario()) return;
@@ -489,5 +644,5 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
-  window.Esc = { entrar, alternarPrimeiro, sairUsuario, pedirAlteracao, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();
