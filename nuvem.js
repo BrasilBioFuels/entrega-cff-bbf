@@ -61,7 +61,9 @@
     const r = await req('/rest/v1/perfis?select=nome,papel,fazenda_id,email&user_id=eq.' + encodeURIComponent(auth.user_id));
     const l = await r.json();
     if (!l.length) { limpar(); throw new ErroNuvem('Seu acesso não está liberado. Fale com a logística.', 403, 'sem_perfil'); }
-    perfil = l[0]; gravar(K.perfil, perfil);
+    perfil = l[0];
+    if (perfil.papel === 'escritorio') perfil.aprovador = await souAprovador();
+    gravar(K.perfil, perfil);
     return perfil;
   }
   async function entrar(email, senha) {
@@ -122,13 +124,25 @@
     return l[0] || null;
   }
 
-  // ---------- APROVAÇÃO de alteração em pedido já enviado
-  // A senha é conferida no servidor (função aprovar_edicao); cada tentativa fica registrada lá.
-  // Retorna o nome de quem aprovou, ou null se a senha estiver errada.
-  async function aprovarEdicao(pin, pedidoId, motivo) {
-    const r = await req('/rest/v1/rpc/aprovar_edicao', { method: 'POST', json: { p_pin: String(pin), p_pedido: String(pedidoId), p_motivo: String(motivo || '') } });
-    const v = await r.json();
-    return v || null;
+  // ---------- APROVAÇÃO de alteração em pedido já enviado (pelo app, sem senha — 06/12/2026)
+  // Tudo é gravado pelo servidor (no pedido e na tabela alteracoes_log). Quem aprova: Gustavo e Izael.
+  const rpc = (nome, json) => req('/rest/v1/rpc/' + nome, { method: 'POST', json });
+  async function solicitarAlteracao(pedidoId, motivo, explicacao) {
+    await rpc('solicitar_alteracao', { p_pedido: String(pedidoId), p_motivo: String(motivo || ''), p_explicacao: String(explicacao || '') });
+  }
+  async function decidirAlteracao(pedidoId, aprovar, resposta) {
+    await rpc('decidir_alteracao', { p_pedido: String(pedidoId), p_aprovar: !!aprovar, p_resposta: String(resposta || '') });
+  }
+  async function cancelarSolicitacao(pedidoId) { await rpc('cancelar_solicitacao', { p_pedido: String(pedidoId) }); }
+  async function souAprovador() {
+    try { return (await (await rpc('sou_aprovador', {})).json()) === true; } catch (e) { return false; }
+  }
+  // Para quem já estava logado antes desta versão: confere de novo se é aprovador. true = mudou.
+  async function conferirAprovador() {
+    if (!auth || !perfil || perfil.papel !== 'escritorio') return false;
+    let v; try { v = (await (await rpc('sou_aprovador', {})).json()) === true; } catch (e) { return false; }
+    if (!perfil || v === !!perfil.aprovador) return false;
+    perfil.aprovador = v; gravar(K.perfil, perfil); return true;
   }
 
   // ---------- PDFs
@@ -145,7 +159,7 @@
   window.Nuvem = {
     entrar, entrarFazenda, criarSenha, sair, carregarPerfil,
     logado: () => !!(auth && perfil), perfil: () => perfil,
-    baixarPedidos, baixarPedido, criarPedido, atualizarPedido, subirPdf, baixarPdf, aprovarEdicao,
+    baixarPedidos, baixarPedido, criarPedido, atualizarPedido, subirPdf, baixarPdf, solicitarAlteracao, decidirAlteracao, cancelarSolicitacao, souAprovador, conferirAprovador,
     ErroNuvem, _senhaFazenda: senhaFazenda
   };
 })();
