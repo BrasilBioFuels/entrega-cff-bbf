@@ -193,16 +193,32 @@
   // NF já usada (decisão do gestor, 03/12/2026): o mesmo número não pode estar em dois pedidos.
   // Compara só os dígitos, sem zeros à esquerda ("071.585" = "71585"). Pedido cancelado libera a NF.
   // pedidoId/idx: a linha que está sendo editada (não conta contra ela mesma). Retorna o pedido onde já está, ou null.
+  // GTV já usada (decisão do gestor, 06/12/2026): mesma regra. Compara letras e números ("GTV-015183753-d" = "15183753D").
+  // Documento trocado numa alteração de pedido já enviado (GTV vencida, NF de outra indústria) continua "usado".
   const chaveNF = n => String(n == null ? '' : n).replace(/\D/g, '').replace(/^0+/, '');
-  function nfUsadaEm(numero, pedidos, pedidoId, idx) {
-    const k = chaveNF(numero);
+  const chaveGTV = n => String(n == null ? '' : n).toUpperCase().replace(/^\s*GTV/, '').replace(/[^0-9A-Z]/g, '').replace(/^0+/, '');
+  function docUsadoEm(tipo, numero, pedidos, pedidoId, idx) {
+    const chave = tipo === 'NF' ? chaveNF : chaveGTV;
+    const k = chave(numero);
     if (!k) return null;
     for (const p of pedidos || []) {
       if (!p || p.status === 'cancelado') continue;
-      const achou = (p.nfs || []).some((n, i) => !(p.id === pedidoId && i === idx) && chaveNF(n && n.numero) === k);
+      const atuais = tipo === 'NF' ? p.nfs : p.gtvs;
+      const achou = (atuais || []).some((n, i) => !(p.id === pedidoId && i === idx) && chave(n && n.numero) === k) ||
+        (p.docsRemovidos || []).some(d => d && d.substituido && d.tipo === tipo && chave(d.numero) === k);
       if (achou) return p;
     }
     return null;
+  }
+  const nfUsadaEm = (numero, pedidos, pedidoId, idx) => docUsadoEm('NF', numero, pedidos, pedidoId, idx);
+  const gtvUsadaEm = (numero, pedidos, pedidoId, idx) => docUsadoEm('GTV', numero, pedidos, pedidoId, idx);
+
+  // Pedido enviado só pode ser alterado com aprovação (senha do coordenador ou do gestor),
+  // e só pela pessoa do escritório que pediu a aprovação, até reenviar ou encerrar.
+  function podeAlterar(p, usuario) {
+    if (!p || p.status === 'cancelado') return false;
+    if (p.status !== 'enviado') return true;
+    return !!(p.edicaoLiberada && p.edicaoLiberada.solicitante === usuario);
   }
 
   // "VALMIR (2), CASTRO (1)" — na ordem em que aparecem
@@ -213,7 +229,7 @@
   }
 
   window.Regras = {
-    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar,linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();
