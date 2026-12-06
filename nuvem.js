@@ -122,6 +122,15 @@
     return l[0] || null;
   }
 
+  // ---------- APROVAÇÃO de alteração em pedido já enviado
+  // A senha é conferida no servidor (função aprovar_edicao); cada tentativa fica registrada lá.
+  // Retorna o nome de quem aprovou, ou null se a senha estiver errada.
+  async function aprovarEdicao(pin, pedidoId, motivo) {
+    const r = await req('/rest/v1/rpc/aprovar_edicao', { method: 'POST', json: { p_pin: String(pin), p_pedido: String(pedidoId), p_motivo: String(motivo || '') } });
+    const v = await r.json();
+    return v || null;
+  }
+
   // ---------- PDFs
   const cam = p => p.split('/').map(encodeURIComponent).join('/');
   async function subirPdf(caminho, blob) {
@@ -136,7 +145,7 @@
   window.Nuvem = {
     entrar, entrarFazenda, criarSenha, sair, carregarPerfil,
     logado: () => !!(auth && perfil), perfil: () => perfil,
-    baixarPedidos, baixarPedido, criarPedido, atualizarPedido, subirPdf, baixarPdf,
+    baixarPedidos, baixarPedido, criarPedido, atualizarPedido, subirPdf, baixarPdf, aprovarEdicao,
     ErroNuvem, _senhaFazenda: senhaFazenda
   };
 })();
