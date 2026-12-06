@@ -75,7 +75,8 @@
       '<div class="tk-arr">' + E(Regras.resumoArrendatarios(p.caixasLista)) + '</div>' +
       (p.atendimentoDireto ? '<div class="tk-direto">⚡ atendimento direto</div>' : '') +
       (p.status === 'documentos' || p.status === 'pronto' ? '<div class="tk-docs">' + ok('NF', p.nfs.length) + ' · ' + ok('GTV', p.gtvs.length) + ' · ' + ok('placa', Regras.placaValida(p.placa)) + '</div>' : '') +
-      (p.status === 'enviado' ? '<div class="tk-nf">NF ' + E(p.nfs.map(n => n.numero).filter(Boolean).join(', ') || '—') + '</div><div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + '</div>' : '') +
+      (p.status === 'enviado' ? '<div class="tk-nf">NF ' + E(p.nfs.map(n => n.numero).filter(Boolean).join(', ') || '—') + '</div><div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + (p.alteracoes && p.alteracoes.length ? ' · alterado ' + p.alteracoes.length + 'x' : '') + '</div>' : '') +
+      (p.status === 'enviado' && p.edicaoLiberada ? '<div class="tk-alt">✏ em alteração (' + E(p.edicaoLiberada.solicitante) + ')</div>' : '') +
       (p.pendenteSinal ? '<div class="tk-docs">📶 aguardando sinal da fazenda</div>' : '') + '</button>';
   }
   function alternarPrimeiro() { primeiroAcesso = !primeiroAcesso; App.render(); }
@@ -196,7 +197,9 @@
     const p = Store.pedido(id);
     if (!p) return cab() + '<main class="e-body"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button><p>Pedido não encontrado.</p></main>';
     const f = App.fazenda(p.fazendaId) || {};
-    const trava = p.status === 'enviado' || p.status === 'cancelado';
+    const trava = !Regras.podeAlterar(p, usuario());
+    const lib = p.status === 'enviado' ? p.edicaoLiberada : null;   // alteração aprovada em andamento
+    const minha = lib && lib.solicitante === usuario();
     const dis = trava ? ' disabled' : '';
     const pe = Regras.podeEnviar(p);
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
@@ -234,8 +237,17 @@
       (p.nfs.length + p.gtvs.length ? '<button class="btn-e" onclick="Esc.previa(\'' + p.id + '\')">👁 Ver o PDF único</button>' : '') +
       '<label class="chk-coleta' + (p.ordemColeta ? ' on' : '') + '"><input type="checkbox"' + (p.ordemColeta ? ' checked' : '') + dis + ' onchange="Esc.setColeta(\'' + p.id + '\',this.checked)"><span>📋 Enviar também a <b>ordem de coleta</b> (imagem, uma linha por caixa)</span></label>' +
       (p.ordemColeta ? '<button class="btn-e" onclick="Esc.verColeta(\'' + p.id + '\')">👁 Ver a ordem de coleta</button>' : '') +
-      (p.status === 'enviado'
-        ? '<div class="ok-box">✔ Enviado em ' + App.horaCurta(p.enviadoEm) + '</div><button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>'
+      (p.status === 'enviado' && minha
+        ? '<div class="alt-box">✏ <b>Alteração aprovada por ' + E(lib.aprovador) + '</b> · ' + E(lib.motivo) + '<br><small>Liberada para você em ' + App.horaCurta(lib.em) + '. Troque o que precisar (GTV, NF, destino…) e envie de novo. Tudo fica no histórico.</small></div>' +
+          (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
+          '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR A ALTERAÇÃO PELO WHATSAPP</button>' +
+          '<button class="btn-e btn-e-verde" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'app\')">📲 Só liberar a alteração no app</button>' +
+          '<button class="link" onclick="Esc.encerrarAlteracao(\'' + p.id + '\')">Encerrar a alteração sem reenviar</button>'
+        : p.status === 'enviado'
+        ? '<div class="ok-box">✔ Enviado em ' + App.horaCurta(p.enviadoEm) + '</div>' +
+          (lib ? '<div class="alt-box">✏ Em alteração por <b>' + E(lib.solicitante) + '</b> (aprovada por ' + E(lib.aprovador) + ' · ' + E(lib.motivo) + ').</div>'
+            : '<button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>' +
+              '<button class="btn-e" onclick="Esc.pedirAlteracao(\'' + p.id + '\')">✏ Alterar este pedido <small>(precisa da senha do Izael ou do Gustavo)</small></button>')
         : p.status === 'cancelado' ? '<div class="alerta">Pedido cancelado.</div>'
           : (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR PELO WHATSAPP</button>' +
@@ -247,9 +259,17 @@
 
   function editar(id, fn, acao) {
     const p = Store.pedido(id);
-    if (!p || p.status === 'enviado' || p.status === 'cancelado') { App.toast('Este pedido não pode mais ser alterado.', 'alerta'); App.render(); return null; }
+    if (!Regras.podeAlterar(p, usuario())) {
+      App.toast(p && p.status === 'enviado' ? 'Pedido já enviado: para alterar, peça a aprovação (senha do Izael ou do Gustavo).' : 'Este pedido não pode mais ser alterado.', 'alerta');
+      App.render(); return null;
+    }
     fn(p);
     p.emAtendimento = true;
+    if (acao && p.status === 'enviado') {
+      // Alteração depois do envio: registra no histórico e na lista de mudanças desta aprovação.
+      (p.edicaoLiberada.mudancas = p.edicaoLiberada.mudancas || []).push({ acao, em: Store.agora() });
+      acao = acao + ' (alteração pós-envio aprovada por ' + p.edicaoLiberada.aprovador + ')';
+    }
     if (acao) p.historico.push({ usuario: usuario(), acao, em: Store.agora() });
     App.salvarPedido(p); App.renderSuave();
     return p;
@@ -259,21 +279,25 @@
     if (campo === 'toneladas') { v = Math.round(Number(v)); if (!(v >= 1)) { App.toast('Toneladas precisam ser 1 ou mais.', 'alerta'); App.render(); return; } }
     if (campo === 'data' && !v) { App.render(); return; }
     const rot = { destino: 'destino', data: 'dia', toneladas: 'toneladas', placa: 'placa', transportador: 'transportador' }[campo];
-    const txt = campo === 'destino' ? destinoNome(v) : campo === 'data' ? Regras.dataBR(v) : v || '(vazio)';
-    editar(id, p => { p[campo] = v; }, 'alterou ' + rot + ' para ' + txt);
+    const mostra = x => campo === 'destino' ? destinoNome(x) : campo === 'data' ? Regras.dataBR(x) : (x == null || x === '' ? '(vazio)' : x);
+    const antes = (Store.pedido(id) || {})[campo];
+    editar(id, p => { p[campo] = v; }, 'alterou ' + rot + ' de ' + mostra(antes) + ' para ' + mostra(v));
   }
   function setCaixa(id, i, v) { const val = String(v).trim(); editar(id, p => { if (p.caixasLista[i]) p.caixasLista[i].numero = val; }, 'alterou nº da caixa ' + (i + 1) + ' para ' + (val || '(vazio)')); }
   function lista(p, tipo) { return tipo === 'NF' ? p.nfs : p.gtvs; }
-  // Mensagem quando a NF já está em outro pedido (ou em outra linha deste).
-  function msgNfUsada(numero, onde) {
+  // NF ou GTV já usada em outro pedido (ou em outra linha deste)? Retorna a mensagem, ou null.
+  function usadoEm(tipo, numero, pedidoId, idx) {
+    return (tipo === 'NF' ? Regras.nfUsadaEm : Regras.gtvUsadaEm)(numero, Store.pedidos(), pedidoId, idx);
+  }
+  function msgDocUsado(tipo, numero, onde) {
     const f = App.fazenda(onde.fazendaId) || {};
-    return 'A NF ' + numero + ' já foi usada ' + (onde.id && !Store.ehTemp(onde.id) ? 'no pedido #' + onde.id : 'em outro pedido') + ' (' + (f.nome || '') + ', ' + (Regras.STATUS[onde.status] || onde.status || '') + '). Não pode ser usada de novo.';
+    return 'A ' + tipo + ' ' + numero + ' já foi usada ' + (onde.id && !Store.ehTemp(onde.id) ? 'no pedido #' + onde.id : 'em outro pedido') + ' (' + (f.nome || '') + ', ' + (Regras.STATUS[onde.status] || onde.status || '') + '). Não pode ser usada de novo.';
   }
   function setDoc(id, tipo, idx, campo, v) {
     const val = campo === 'toneladas' ? (v === '' ? null : Number(v)) : String(v).trim();
-    if (tipo === 'NF' && campo === 'numero' && val) {
-      const onde = Regras.nfUsadaEm(val, Store.pedidos(), Store.pedido(id).id, idx);
-      if (onde) { App.toast(msgNfUsada(val, onde), 'erro'); App.render(); return; }   // volta o número anterior na tela
+    if (campo === 'numero' && val) {
+      const onde = usadoEm(tipo, val, Store.pedido(id).id, idx);
+      if (onde) { App.toast(msgDocUsado(tipo, val, onde), 'erro'); App.render(); return; }   // volta o número anterior na tela
     }
     editar(id, p => { const d = lista(p, tipo)[idx]; if (d) d[campo] = val; }, 'alterou ' + (campo === 'toneladas' ? 'toneladas da ' : 'nº da ') + tipo + ' para ' + (val == null || val === '' ? '(vazio)' : val));
   }
@@ -281,7 +305,8 @@
     const d = lista(Store.pedido(id), tipo)[idx];
     if (!await App.confirmar('Remover a ' + tipo + ' ' + (d.numero || '') + ' deste pedido?', 'SIM, REMOVER', 'NÃO')) return;
     // Nada é apagado: o documento removido fica guardado no histórico do pedido.
-    editar(id, p => { const [r] = lista(p, tipo).splice(idx, 1); (p.docsRemovidos = p.docsRemovidos || []).push(Object.assign({ tipo, removidoPor: usuario(), removidoEm: Store.agora() }, r)); }, 'removeu ' + tipo + ' ' + (d.numero || ''));
+    // Num pedido já enviado, o documento trocado (GTV vencida, NF de outra indústria) continua contando como "usado".
+    editar(id, p => { const [r] = lista(p, tipo).splice(idx, 1); (p.docsRemovidos = p.docsRemovidos || []).push(Object.assign({ tipo, removidoPor: usuario(), removidoEm: Store.agora() }, r, p.status === 'enviado' ? { substituido: true } : {})); }, 'removeu ' + tipo + ' ' + (d.numero || ''));
   }
   function soltar(ev, id, tipo) { ev.preventDefault(); ev.currentTarget.classList.remove('sobre'); anexar(id, tipo, ev.dataTransfer.files); }
   async function anexar(id, tipo, files) {
@@ -302,12 +327,10 @@
         }
         const lido = tipo === 'NF' ? Regras.lerNomeNF(f.name) : Regras.lerNomeGTV(f.name);
         const p0 = Store.pedido(id);
-        if (tipo === 'NF' && lido.numero) {
-          const onde = Regras.nfUsadaEm(lido.numero, Store.pedidos(), p0.id, -1);
-          if (onde) { recusados.push(msgNfUsada(lido.numero, onde)); continue; }
+        if (lido.numero) {
+          const onde = usadoEm(tipo, lido.numero, p0.id, -1);
+          if (onde) { recusados.push(msgDocUsado(tipo, lido.numero, onde)); continue; }
         }
-        const dup = tipo === 'GTV' && lido.numero && lista(p0, tipo).some(d => d.numero === lido.numero);
-        if (dup && !await App.confirmar('A ' + tipo + ' ' + lido.numero + ' já está anexada. Anexar de novo?', 'SIM', 'NÃO')) continue;
         let pdfId;
         App.toast('Enviando o arquivo para o servidor…');
         try { pdfId = await Store.guardarPdf(f, p0.fazendaId); }
@@ -328,14 +351,18 @@
   async function disparar(id, como) {
     if (ocupado) return;
     const p = Store.pedido(id);
-    const reenvio = p.status === 'enviado';
+    const alteracao = p.status === 'enviado' && Regras.podeAlterar(p, usuario());   // envio de uma alteração aprovada
+    const reenvio = p.status === 'enviado' && !alteracao;
     if (!reenvio && !Regras.podeEnviar(p).ok) { App.toast('Falta: ' + Regras.podeEnviar(p).falta.join(', '), 'alerta'); return; }
     if (!reenvio) {
-      // Última conferência antes de enviar: alguém pode ter usado a mesma NF em outro pedido nesse meio tempo.
+      // Última conferência antes de enviar: alguém pode ter usado a mesma NF ou GTV em outro pedido nesse meio tempo.
       try { await Store.Sinc.rodar(); } catch (e) { }
-      for (let i = 0; i < p.nfs.length; i++) {
-        const onde = Regras.nfUsadaEm(p.nfs[i].numero, Store.pedidos(), Store.pedido(id).id, i);
-        if (onde) { App.toast(msgNfUsada(p.nfs[i].numero, onde) + ' Troque a NF antes de enviar.', 'erro'); App.render(); return; }
+      for (const tipo of ['NF', 'GTV']) {
+        const docs = lista(Store.pedido(id), tipo);
+        for (let i = 0; i < docs.length; i++) {
+          const onde = usadoEm(tipo, docs[i].numero, Store.pedido(id).id, i);
+          if (onde) { App.toast(msgDocUsado(tipo, docs[i].numero, onde) + ' Troque a ' + tipo + ' antes de enviar.', 'erro'); App.render(); return; }
+        }
       }
     }
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
@@ -343,7 +370,7 @@
       if (!await App.confirmar('A NF soma ' + somaNF + ' t e o pedido é de ' + p.toneladas + ' t. Enviar mesmo assim?', 'SIM, ENVIAR', 'NÃO, VOU CONFERIR')) return;
     } else if (!reenvio) {
       const f = App.fazenda(p.fazendaId);
-      const txt = (como === 'app' ? 'Liberar no app da fazenda ' : 'Enviar pelo WhatsApp para a fazenda ') + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido não pode mais ser alterado.';
+      const txt = (como === 'app' ? (alteracao ? 'Liberar a ALTERAÇÃO no app da fazenda ' : 'Liberar no app da fazenda ') : (alteracao ? 'Enviar a ALTERAÇÃO pelo WhatsApp para a fazenda ' : 'Enviar pelo WhatsApp para a fazenda ')) + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.');
       if (!await App.confirmar(txt, como === 'app' ? 'SIM, LIBERAR' : 'SIM, ENVIAR', 'NÃO')) return;
     }
     if (Store.pedido(id).status === 'cancelado') { App.toast('Este pedido foi cancelado.', 'alerta'); App.render(); return; }
@@ -359,14 +386,84 @@
         if (res === 'cancelado') { App.toast('Envio cancelado. Nada foi marcado.', 'alerta'); return; }
       }
       const q = Store.pedido(id);
-      if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
-      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou no app' : (reenvio ? 'reenviou' : 'enviou') + ' pelo WhatsApp') + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
+      let sufixo = '';
+      if (alteracao) {
+        // Fecha a alteração: guarda quem pediu, quem aprovou, o motivo e o que mudou; o pedido volta a ficar travado.
+        const lib = q.edicaoLiberada || {};
+        (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: como === 'app' ? 'liberada no app' : 'enviada pelo WhatsApp' }));
+        delete q.edicaoLiberada;
+        q.reenviadoEm = Store.agora(); q.avisoLido = false;
+        sufixo = ' a alteração (aprovada por ' + lib.aprovador + ')';
+      } else if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
+      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + ' pelo WhatsApp') + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
       Store.salvar(q);
       App.toast(res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
       App.render();
     } catch (e) { App.toast(e.message || 'Erro ao gerar o PDF.', 'erro'); }
     finally { ocupado = false; }
   }
+  // ---------- Alteração de pedido já enviado (decisão do gestor, 06/12/2026)
+  // Precisa da senha de aprovação do coordenador (Izael) ou do gestor (Gustavo). A senha é conferida
+  // no servidor (nunca fica no app) e cada tentativa fica registrada lá.
+  const MOTIVOS = ['GTV vencida (nova GTV)', 'Carga mudou de indústria (nova NF)', 'Outro motivo'];
+  function formAprovacao(p) {
+    return new Promise(ok => {
+      const m = document.getElementById('modal');
+      m.innerHTML = '<form class="modal-box modal-aprov" autocomplete="off"><h3>✏ Alterar pedido já enviado</h3>' +
+        '<p class="modal-txt" style="font-size:15px">Pedido #' + E(p.id) + ' · ' + E((App.fazenda(p.fazendaId) || {}).nome) + '. Para liberar a alteração, o <b>Izael</b> ou o <b>Gustavo</b> digita a senha de aprovação.</p>' +
+        '<label>Motivo<select name="motivo">' + MOTIVOS.map(x => '<option>' + E(x) + '</option>').join('') + '</select></label>' +
+        '<label>Detalhe (opcional)<input name="detalhe" maxlength="120" placeholder="ex.: GTV 15183753D venceu em 05/12"></label>' +
+        '<label>Senha de aprovação<input name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>' +
+        '<p class="modal-erro" hidden></p>' +
+        '<button class="btn btn-verde" type="submit">APROVAR ALTERAÇÃO</button><button class="btn btn-cinza" type="button" data-r="0">CANCELAR</button></form>';
+      m.hidden = false;
+      const form = m.querySelector('form'), erro = m.querySelector('.modal-erro');
+      const fechar = v => { m.hidden = true; m.innerHTML = ''; m.onclick = null; ok(v); };
+      m.onclick = e => { if (e.target.closest('[data-r="0"]')) fechar(null); };
+      form.pin.focus();
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const pin = form.pin.value.trim();
+        const motivo = form.motivo.value + (form.detalhe.value.trim() ? ' — ' + form.detalhe.value.trim() : '');
+        if (!pin) return;
+        const b = form.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Conferindo a senha…'; erro.hidden = true;
+        try {
+          const aprovador = await Nuvem.aprovarEdicao(pin, p.id, motivo);
+          if (aprovador) { fechar({ aprovador, motivo }); return; }
+          erro.textContent = 'Senha de aprovação incorreta. A tentativa ficou registrada.';
+        } catch (x) { erro.textContent = x.codigo === 'rede' ? 'Sem internet: a senha só pode ser conferida com conexão.' : App.msgErro(x); }
+        erro.hidden = false; form.pin.value = ''; form.pin.focus();
+        b.disabled = false; b.textContent = 'APROVAR ALTERAÇÃO';
+      };
+    });
+  }
+  async function pedirAlteracao(id) {
+    const p = Store.pedido(id);
+    if (!p || p.status !== 'enviado') return;
+    if (p.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + p.edicaoLiberada.solicitante + '.', 'alerta'); return; }
+    const r = await formAprovacao(p);
+    if (!r) return;
+    const q = Store.pedido(id);
+    if (q.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + q.edicaoLiberada.solicitante + '.', 'alerta'); App.render(); return; }
+    q.edicaoLiberada = { aprovador: r.aprovador, solicitante: usuario(), motivo: r.motivo, em: Store.agora(), mudancas: [] };
+    q.historico.push({ usuario: usuario(), acao: 'abriu alteração do pedido já enviado — aprovada por ' + r.aprovador + ' · motivo: ' + r.motivo, em: Store.agora() });
+    App.salvarPedido(q);
+    App.toast('✔ Alteração aprovada por ' + r.aprovador + '. Agora você pode trocar GTV, NF e os dados do caminhão.', 'ok');
+    App.render();
+  }
+  async function encerrarAlteracao(id) {
+    const p = Store.pedido(id);
+    if (!p || !p.edicaoLiberada || p.edicaoLiberada.solicitante !== usuario()) return;
+    const n = (p.edicaoLiberada.mudancas || []).length;
+    if (!await App.confirmar(n ? 'Você fez ' + n + ' mudança(s) e ainda não reenviou para a fazenda. Encerrar mesmo assim? As mudanças ficam salvas e registradas.' : 'Encerrar a alteração sem mudar nada?', 'SIM, ENCERRAR', 'NÃO')) return;
+    const q = Store.pedido(id);
+    const lib = q.edicaoLiberada; if (!lib) return;
+    (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: 'encerrada sem reenviar' }));
+    delete q.edicaoLiberada;
+    q.historico.push({ usuario: usuario(), acao: 'encerrou a alteração sem reenviar (' + n + ' mudança(s); aprovada por ' + lib.aprovador + ')', em: Store.agora() });
+    App.salvarPedido(q); App.render();
+  }
+
   function setColeta(id, v) { editar(id, p => { p.ordemColeta = !!v; }, v ? 'marcou: enviar ordem de coleta' : 'desmarcou: enviar ordem de coleta'); }
   async function verColeta(id) {
     try { const c = await Coleta.doPedido(Store.pedido(id), Store.diaISO(0)); Pdf.abrir(c.blob); }
@@ -392,5 +489,5 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
-  window.Esc = { entrar, alternarPrimeiro, sairUsuario, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { entrar, alternarPrimeiro, sairUsuario, pedirAlteracao, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();
