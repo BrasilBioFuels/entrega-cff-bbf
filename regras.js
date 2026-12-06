@@ -58,6 +58,9 @@
     const semNumero = l => (l || []).some(d => d && typeof d === 'object' && !String(d.numero || '').trim());
     if (semNumero(p.nfs)) falta.push('nº da NF');
     if (semNumero(p.gtvs)) falta.push('nº da GTV');
+    // Indústria de cada documento (decisão do gestor, 06/12/2026): GTV é lida do PDF; NF o funcionário marca.
+    (p.nfs || []).forEach(d => { if (d && typeof d === 'object' && !d.destino) falta.push('indústria da NF ' + (d.numero || '')); });
+    (p.gtvs || []).forEach(d => { if (d && typeof d === 'object' && !d.destino) falta.push('indústria da GTV ' + (d.numero || '')); });
     if (!placaValida(p.placa)) falta.push('placa');
     if (!String(p.transportador || '').trim()) falta.push('transportadora');   // decisão do gestor, 02/12
     return { ok: falta.length === 0, falta };
@@ -213,12 +216,63 @@
   const nfUsadaEm = (numero, pedidos, pedidoId, idx) => docUsadoEm('NF', numero, pedidos, pedidoId, idx);
   const gtvUsadaEm = (numero, pedidos, pedidoId, idx) => docUsadoEm('GTV', numero, pedidos, pedidoId, idx);
 
-  // Pedido enviado só pode ser alterado com aprovação (senha do coordenador ou do gestor),
+  // Pedido enviado só pode ser alterado com aprovação (Gustavo ou Izael, pelo app),
   // e só pela pessoa do escritório que pediu a aprovação, até reenviar ou encerrar.
   function podeAlterar(p, usuario) {
     if (!p || p.status === 'cancelado') return false;
     if (p.status !== 'enviado') return true;
     return !!(p.edicaoLiberada && p.edicaoLiberada.solicitante === usuario);
+  }
+
+  // Pedido de alteração aguardando o Gustavo ou o Izael (aprovação pelo app, 06/12/2026).
+  const solicitacaoPendente = p => !!(p && p.status === 'enviado' && p.solicitacaoAlteracao && p.solicitacaoAlteracao.status === 'pendente');
+  const aguardandoAprovacao = pedidos => (pedidos || []).filter(solicitacaoPendente)
+    .sort((a, b) => String(a.solicitacaoAlteracao.em || '').localeCompare(String(b.solicitacaoAlteracao.em || '')));
+
+  // Lê o texto da GTV da ADEPARÁ (extraído do PDF). O PDF traz espaços no meio das palavras ("P AR Á"),
+  // então tudo é comparado sem espaços e sem acento. Retorna só o que conseguiu achar.
+  const CNPJ_DESTINO = { '04719951000508': 'acara', '04719951000257': 'concordia' };
+  function interpretarGTV(texto) {
+    const t = String(texto || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, '');
+    const r = {};
+    const n = t.match(/VEGETAL-N[^:0-9]{0,3}:?0*([0-9]{6,10})([A-Z])?/);
+    if (n) r.numero = n[1] + (n[2] ? '-' + n[2] : '');
+    const i = t.indexOf('CACAODODESTINO');   // "Identificação" vem com a ligadura "fi" duplicada em alguns PDFs
+    if (i >= 0) {
+      const seg = t.slice(i, i + 600);
+      const m = seg.match(/MUNICIPIO:(.*?)UF:/);
+      if (m) r.municipio = m[1];
+      const c = seg.match(/CNPJ:([0-9]{14})/);
+      const porMun = m ? (/CONCORDIA/.test(m[1]) ? 'concordia' : /ACARA/.test(m[1]) ? 'acara' : null) : null;
+      const porCnpj = c ? CNPJ_DESTINO[c[1]] || null : null;
+      if (porMun && porCnpj && porMun !== porCnpj) r.destino = null;   // não bate: o funcionário marca
+      else r.destino = porMun || porCnpj || null;
+    }
+    const pl = t.match(/CACAODOVEICULO:([A-Z]{3}[0-9][A-Z0-9][0-9]{2})/);
+    if (pl) r.placa = normalizaPlaca(pl[1]);
+    const v = t.match(/VALIDOATE:(\d{2})\/(\d{2})\/(\d{4})/);
+    if (v) r.validoAte = v[3] + '-' + v[2] + '-' + v[1];
+    return r;
+  }
+
+  // O que não bate entre os documentos e a solicitação (indústria, placa, GTV vencida). Lista de frases.
+  function divergenciasDocs(p, hojeISO) {
+    const nome = d => DESTINOS[d] ? DESTINOS[d].nome : d;
+    const out = [];
+    (p.nfs || []).forEach(d => {
+      if (d && d.destino && p.destino && d.destino !== p.destino)
+        out.push('A NF ' + (d.numero || '') + ' vai para ' + nome(d.destino) + ', mas a solicitação é para ' + nome(p.destino) + '.');
+    });
+    (p.gtvs || []).forEach(d => {
+      if (!d) return;
+      if (d.destino && p.destino && d.destino !== p.destino)
+        out.push('A GTV ' + (d.numero || '') + ' vai para ' + nome(d.destino) + ', mas a solicitação é para ' + nome(p.destino) + '.');
+      if (d.placaLida && normalizaPlaca(d.placaLida) !== normalizaPlaca(p.placa))
+        out.push('A GTV ' + (d.numero || '') + ' é da placa ' + normalizaPlaca(d.placaLida) + ', mas a solicitação é da placa ' + (normalizaPlaca(p.placa) || '(sem placa)') + '.');
+      if (d.validoAte && hojeISO && d.validoAte < hojeISO)
+        out.push('A GTV ' + (d.numero || '') + ' venceu em ' + dataBR(d.validoAte) + '.');
+    });
+    return out;
   }
 
   // "VALMIR (2), CASTRO (1)" — na ordem em que aparecem
@@ -229,7 +283,7 @@
   }
 
   window.Regras = {
-    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar,linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();
