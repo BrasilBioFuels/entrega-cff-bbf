@@ -300,6 +300,8 @@
   const pacoteDe = f => PACOTES[(f && f.pacote) || ''] || PACOTES.gtv_nf_oc_opcional;
   const ordemObrigatoria = f => pacoteDe(f).ordem === 'sempre';
   const ordemPermitida = f => pacoteDe(f).ordem !== 'nao';
+  // Tela de entrada mostra todas as fazendas da beta (gestor, 07/12/2026); "só GTV" não tem PIN: entra por e-mail.
+  const entraPorPin = f => !f || f.pacote !== 'gtv';
   // "Outro destino" (só nas fazendas 30% Livre): fora da lista DESTINOS para não aparecer nas demais.
   const DESTINO_OUTRO = { id: 'outro', nome: 'Outro destino', excel: 'Outro', curto: 'Outro' };
   function nomeDestino(p) {
@@ -377,7 +379,7 @@
 
   window.Regras = {
     MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
-    PACOTES, ordemObrigatoria, ordemPermitida, DESTINO_OUTRO, nomeDestino, nomeArquivoV2, nomeOrdemColetaV2, emissaoGTV, semanaDe, foraDoHorario, linhasRelatorio, totaisPorSemana, dataHoraBR,
+    PACOTES, ordemObrigatoria, ordemPermitida, entraPorPin, DESTINO_OUTRO, nomeDestino, nomeArquivoV2, nomeOrdemColetaV2, emissaoGTV, semanaDe, foraDoHorario, linhasRelatorio, totaisPorSemana, dataHoraBR,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();

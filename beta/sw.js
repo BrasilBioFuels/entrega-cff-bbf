@@ -1,5 +1,5 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
-const VERSAO = 'cffb-20261207-1639';   // beta: prefixo próprio (o endereço é o mesmo da v1)
+const VERSAO = 'cffb-20261207-1714';   // beta: prefixo próprio (o endereço é o mesmo da v1)
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'logo-bbf.png', 'icone-bbf-192.png', 'icone-bbf-512.png',
   'regras.js', 'dados.js', 'nuvem.js', 'store.js', 'pdf.js', 'coleta.js', 'app.js', 'campo.js', 'escritorio.js', 'relatorio.js',
   'pdf-lib.min.js', 'xlsx.full.min.js'];

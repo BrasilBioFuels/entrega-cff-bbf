@@ -69,7 +69,7 @@
       if (!doEscritorio()) atualizarListaLogin();
       return faixaEscritorio() + '<header class="c-top c-top-logo"><img class="logo-g" src="logo-bbf.png" alt="Brasil BioFuels"><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">' + (doEscritorio() ? 'Escolha a fazenda (sem senha: você já entrou pelo escritório)' : 'Toque no nome da sua fazenda') + '</div></div></header>' +
         '<main class="c-body lista-faz">' +
-        listaLogin().map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
+        listaLogin().map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + (Regras.entraPorPin(f) ? '' : ' · arrendatário') + '</small></button>').join('') +
         (doEscritorio() ? '' : '<button class="btn btn-borda btn-m" onclick="App.setModo(\'escritorio\')">👤 Sou arrendatário ou do escritório (e-mail e senha)</button>') +
         '</main>';
     }
@@ -85,13 +85,22 @@
       '<button class="link-sair" onclick="Campo.trocarFazenda()">Não é esta fazenda? Trocar</button></main>';
   }
   // Lista da tela de entrada: vem do servidor (só fazendas da beta) e fica guardada para abrir sem sinal.
-  function listaLogin() { return Store.fazendasLoginGuardadas() || App.fazendas().filter(f => f.pacote !== 'gtv'); }   // "só GTV": quem pede é o arrendatário
+  // Todas as fazendas da beta (gestor, 07/12/2026). As "só GTV" não têm PIN: tocar nelas leva ao login por e-mail.
+  function listaLogin() { return Store.fazendasLoginGuardadas() || App.fazendas(); }
   let listaPedida = false;
   function atualizarListaLogin() {
     if (listaPedida || !Nuvem.fazendasLogin) return; listaPedida = true;
     Store.fazendasLogin().then(l => { if (l && l.length && !fz() && App.modo() === 'fazenda') App.renderSuave(); }).catch(() => { });
   }
-  function escolherFazenda(id) { if (doEscritorio()) { App.entrarComoFazenda(id); return; } fazendaEscolhida = id; pin = ''; App.render(); }
+  async function escolherFazenda(id) {
+    if (doEscritorio()) { App.entrarComoFazenda(id); return; }
+    const f = listaLogin().find(x => x.id === id) || App.fazenda(id);
+    if (!Regras.entraPorPin(f)) {
+      if (await App.confirmar('Na fazenda ' + f.nome + ' quem pede a GTV é o arrendatário ou o subarrendatário, com e-mail e senha.', 'ENTRAR COM E-MAIL E SENHA', 'VOLTAR')) App.setModo('escritorio');
+      return;
+    }
+    fazendaEscolhida = id; pin = ''; App.render();
+  }
   function trocarFazenda() { fazendaEscolhida = null; pin = ''; App.render(); }
   let conferindo = false;
   async function tecla(k) {

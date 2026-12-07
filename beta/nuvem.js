@@ -108,7 +108,7 @@
   // ---------- FAZENDAS (beta: cadastro no servidor, tabela "fazendas")
   // Antes do login: só id, nome e polo das fazendas da beta (visão pública "fazendas_login").
   async function fazendasLogin() {
-    const r = await bruto('/rest/v1/fazendas_login?select=id,nome,polo&order=nome');
+    const r = await bruto('/rest/v1/fazendas_login?select=id,nome,polo,pacote&order=nome');
     if (!r.ok) throw await msgErro(r);
     return r.json();
   }
