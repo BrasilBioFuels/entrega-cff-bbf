@@ -58,7 +58,7 @@
   // ---------- RESUMO (KPIs do escritório, 08/12/2026) — só no computador ----------
   const PERIODOS = [['hoje', 'Hoje'], ['7dias', '7 dias'], ['mes', 'Mês'], ['mesAnterior', 'Mês anterior']];
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  const CHAVE_RESUMO = 'cff_resumo_aberto';
+  let resumoVisivel = false;   // fechado ao abrir o app: o foco é atender (decisão do gestor, 08/12/2026)
   let periodoRes = 'mes';
   function tituloPeriodo(r) {
     const [a, m] = r.de.split('-').map(Number);
@@ -66,6 +66,7 @@
     return r.de === r.ate ? Regras.dataBR(r.de) : Regras.dataBR(r.de) + ' a ' + Regras.dataBR(r.ate);
   }
   function blocoResumo(todos) {
+    if (!resumoVisivel) return '';
     try { return desenharResumo(todos || Store.pedidos()); } catch (e) { console.error('Resumo:', e); return ''; }
   }
   function desenharResumo(todos) {
@@ -74,13 +75,13 @@
       periodo: periodoRes, hoje: Store.diaISO(0),
       filtro: p => (!filtro.destino || p.destino === filtro.destino) && (!filtro.polo || poloDe[p.fazendaId] === filtro.polo)
     });
-    const aberto = localStorage.getItem(CHAVE_RESUMO) !== '0';
     const num = (rot, val, extra) => '<div class="rs-num"><b>' + val + '</b><span>' + rot + (extra ? ' <i>' + extra + '</i>' : '') + '</span></div>';
     const ton = n => Number(n).toLocaleString('pt-BR') + ' t';
     const vazio = '<li class="rs-vazio">Nada no período</li>';
     const filtros = [filtro.destino && destinoNome(filtro.destino), filtro.polo && 'Polo ' + filtro.polo].filter(Boolean);
-    return '<details class="resumo"' + (aberto ? ' open' : '') + ' ontoggle="Esc.alternarResumo(this.open)">' +
-      '<summary>📊 Resumo · ' + E(tituloPeriodo(r)) + (filtros.length ? ' · ' + E(filtros.join(' · ')) : '') + '</summary>' +
+    return '<section class="resumo"><div class="rs-topo">' +
+      '<h3>📈 Resumo · ' + E(tituloPeriodo(r)) + (filtros.length ? ' · ' + E(filtros.join(' · ')) : '') + '</h3>' +
+      '<button class="rs-fechar" onclick="Esc.alternarResumo()">✕ Fechar resumo</button></div>' +
       '<div class="rs-per">' + PERIODOS.map(([v, t]) => '<button class="' + (v === periodoRes ? 'on' : '') + '" onclick="Esc.periodoResumo(\'' + v + '\')">' + t + '</button>').join('') +
       '<span class="rs-obs">pela data do pedido</span></div>' +
       '<div class="rs-nums">' + num('Solicitações', r.total) + num('Atendidas', r.atendidas, r.pctAtendidas + '%') + num('Em aberto', r.abertas) +
@@ -89,10 +90,10 @@
       '<div><h4>Atendidas por pessoa</h4><ol>' + (r.porPessoa.map(x => '<li><span>' + E(x.nome) + '</span><b>' + x.n + '</b><small>' + Regras.duracaoCurta(x.tempoMedioMin) + '</small></li>').join('') || vazio) + '</ol></div>' +
       '<div><h4>Fazendas com mais pedidos</h4><ol>' + (r.fazendas.map(x => '<li><span>' + E(x.nome) + '</span><b>' + x.n + '</b><small>' + ton(x.toneladas) + '</small></li>').join('') || vazio) + '</ol></div>' +
       '<div><h4>Cancelados' + (r.canceladas > r.cancelados.length ? ' (últimos ' + r.cancelados.length + ')' : '') + '</h4><ol>' + (r.cancelados.map(x => '<li><button class="link" onclick="App.ir(\'e_pedido\',{id:\'' + x.id + '\'})">#' + E(x.id) + ' ' + E(x.fazenda) + '</button><small>' + E(x.por) + ' · ' + App.horaCurta(x.em) + '</small></li>').join('') || vazio) + '</ol></div>' +
-      '</div></details>';
+      '</div></section>';
   }
   function periodoResumo(v) { periodoRes = v; App.render(); }
-  function alternarResumo(aberto) { try { localStorage.setItem(CHAVE_RESUMO, aberto ? '1' : '0'); } catch (e) {} }
+  function alternarResumo() { resumoVisivel = !resumoVisivel; App.render(); if (resumoVisivel) window.scrollTo(0, 0); }
 
   // ---------- ENTRADA (e-mail e senha de cada pessoa)
   let primeiroAcesso = false;
@@ -113,7 +114,7 @@
     const polos = [...new Set(DADOS.fazendas.map(f => f.polo))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const cancelados = ps.filter(p => p.status === 'cancelado');
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
-    return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>') +
+    return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button><button class="btn-e btn-e-claro btn-resumo' + (resumoVisivel ? ' on' : '') + '" onclick="Esc.alternarResumo()" title="Números da operação: atendidas por pessoa, fazendas e cancelados">📈 Resumo</button>') +
       '<main class="e-body">' + blocoAprovacoes() + blocoResumo(todos) + '<div class="e-filtros">' +
       '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
       '<select onchange="Esc.filtrar(\'polo\',this.value)" aria-label="Polo"><option value="">Todos os polos</option>' + polos.map(p => '<option' + (filtro.polo === p ? ' selected' : '') + '>' + E(p) + '</option>').join('') + '</select>' +
