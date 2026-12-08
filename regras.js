@@ -282,7 +282,63 @@
     return Object.keys(c).map(a => a + ' (' + c[a] + ')').join(', ');
   }
 
+  // ---- Resumo do escritório (KPIs, 08/12/2026) ----
+  // Período pela data do pedido (criadoEm, hora local "AAAA-MM-DDTHH:MM:SS").
+  const z2 = n => String(n).padStart(2, '0');
+  const isoDia = d => d.getFullYear() + '-' + z2(d.getMonth() + 1) + '-' + z2(d.getDate());
+  function periodoResumo(periodo, hoje) {
+    const [a, m, d] = String(hoje).split('-').map(Number);
+    if (periodo === 'hoje') return { de: hoje, ate: hoje };
+    if (periodo === '7dias') return { de: isoDia(new Date(a, m - 1, d - 6)), ate: hoje };
+    if (periodo === 'mesAnterior') return { de: isoDia(new Date(a, m - 2, 1)), ate: isoDia(new Date(a, m - 1, 0)) };
+    return { de: isoDia(new Date(a, m - 1, 1)), ate: isoDia(new Date(a, m, 0)) };
+  }
+  const minutosEntre = (ini, fim) => {
+    const a = new Date(ini).getTime(), b = new Date(fim).getTime();
+    return isNaN(a) || isNaN(b) || b < a ? null : Math.round((b - a) / 60000);
+  };
+  const hist = p => Array.isArray(p.historico) ? p.historico : [];
+  const media = l => l.length ? Math.round(l.reduce((s, x) => s + x, 0) / l.length) : null;
+  const pct = (n, t) => t ? Math.round(n * 100 / t) : 0;
+  // Quem atendeu = primeiro registro "enviou…"/"liberou…" (reenvio não conta).
+  function atendente(p) {
+    const h = hist(p).find(x => /^(enviou|liberou)/.test(x.acao || ''));
+    return h ? h.usuario : '(sem registro)';
+  }
+  function resumoOperacao(pedidos, fazendas, opc) {
+    opc = opc || {};
+    const { de, ate } = periodoResumo(opc.periodo || 'mes', opc.hoje);
+    const nomeDe = id => ((fazendas || []).find(f => f.id === id) || {}).nome || id;
+    const ps = (pedidos || []).filter(p => { const dia = String(p.criadoEm || '').slice(0, 10); return dia >= de && dia <= ate && (!opc.filtro || opc.filtro(p)); });
+    const atend = ps.filter(p => p.status === 'enviado');
+    const canc = ps.filter(p => p.status === 'cancelado');
+    const tempo = p => p.enviadoEm ? minutosEntre(p.criadoEm, p.enviadoEm) : null;
+    const pessoas = {};
+    atend.forEach(p => { const n = atendente(p), t = tempo(p); const x = pessoas[n] = pessoas[n] || { nome: n, n: 0, t: [] }; x.n++; if (t != null) x.t.push(t); });
+    const faz = {};
+    ps.filter(p => p.status !== 'cancelado').forEach(p => { const x = faz[p.fazendaId] = faz[p.fazendaId] || { id: p.fazendaId, nome: nomeDe(p.fazendaId), n: 0, toneladas: 0 }; x.n++; x.toneladas += p.status === 'enviado' ? Number(p.toneladas) || 0 : 0; });
+    const porNome = (a, b) => b.n - a.n || String(a.nome).localeCompare(String(b.nome), 'pt-BR');
+    return {
+      de, ate, total: ps.length, atendidas: atend.length, canceladas: canc.length,
+      abertas: ps.filter(p => ['aguardando', 'documentos', 'pronto'].indexOf(p.status) >= 0).length,
+      pctAtendidas: pct(atend.length, ps.length), pctCanceladas: pct(canc.length, ps.length),
+      toneladas: atend.reduce((s, p) => s + (Number(p.toneladas) || 0), 0),
+      tempoMedioMin: media(atend.map(tempo).filter(t => t != null)),
+      porPessoa: Object.values(pessoas).sort(porNome).map(x => ({ nome: x.nome, n: x.n, tempoMedioMin: media(x.t) })),
+      fazendas: Object.values(faz).sort(porNome).slice(0, 10),
+      cancelados: canc.map(p => { const h = hist(p).filter(x => /^cancelou/.test(x.acao || '')).pop() || {}; return { id: p.id, fazenda: nomeDe(p.fazendaId), por: h.usuario || '—', em: h.em || p.criadoEm }; })
+        .sort((a, b) => String(b.em).localeCompare(String(a.em))).slice(0, 8)
+    };
+  }
+  function duracaoCurta(min) {
+    if (min == null) return '—';
+    if (min < 60) return min + ' min';
+    if (min < 1440) return Math.floor(min / 60) + 'h' + z2(min % 60);
+    return Math.floor(min / 1440) + 'd ' + Math.floor((min % 1440) / 60) + 'h';
+  }
+
   window.Regras = {
+    resumoOperacao, duracaoCurta,
     MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };

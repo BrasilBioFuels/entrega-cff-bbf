@@ -1,12 +1,12 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
-const VERSAO = 'cff-20261206-1029';
+const VERSAO = 'cff-20261208-1851';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'logo-bbf.png', 'icone-bbf-192.png', 'icone-bbf-512.png',
   'regras.js', 'dados.js', 'nuvem.js', 'store.js', 'pdf.js', 'coleta.js', 'app.js', 'campo.js', 'escritorio.js',
   'pdf-lib.min.js', 'xlsx.full.min.js'];
 // Ao instalar, baixa tudo direto do servidor (sem cópia velha do navegador).
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('cff-') && k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Com internet: sempre confere com o servidor (no-cache) e guarda a versão nova. Sem internet: usa o que está guardado.
 self.addEventListener('fetch', e => {
