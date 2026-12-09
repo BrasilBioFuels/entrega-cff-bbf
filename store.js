@@ -27,6 +27,7 @@
     gravar(K.pedidos, ps);
   }
   function salvar(p) {
+    delete p._erro;   // mudou o pedido: tenta gravar de novo no servidor
     gravarLocal(p, naNuvem());
     window.dispatchEvent(new Event('cff-mudou'));
     if (naNuvem()) Sinc.agendar();
@@ -115,29 +116,40 @@
     },
     async empurrar() {
       let mudou = false;
-      for (const p of pedidos().filter(x => x._pendente)) {
-        const dados = limpo(p);
-        if (ehTemp(p.id)) {
-          dados.pendenteSinal = false;
-          const tempId = p.id; delete dados.id;
-          const row = await Nuvem.criarPedido(p.fazendaId, dados);
-          const novo = deServidor(row);
-          const ps = pedidos().filter(x => x.id !== tempId); ps.push(novo); gravar(K.pedidos, ps);
-          const a = ler(K.alias, {}); a[tempId] = novo.id; gravar(K.alias, a);
-          mudou = true;
-        } else {
-          const row = await Nuvem.atualizarPedido(p.id, p._v || 1, dados);
-          if (row) { gravarLocal(deServidor(row), false); }
-          else {
-            // Outra pessoa alterou antes: fica valendo a versão do servidor.
-            const s = await Nuvem.baixarPedido(p.id);
-            if (s) gravarLocal(deServidor(s), false);
-            window.dispatchEvent(new CustomEvent('cff-conflito', { detail: p.id }));
-          }
+      for (const p of pedidos().filter(x => x._pendente && !x._erro)) {
+        try { await this.empurrarUm(p); mudou = true; }
+        catch (e) {
+          // O banco recusou ESTE pedido (ex.: GTV já usada em outro). Não é falta de sinal: marca o pedido com o
+          // motivo e segue com os outros — um pedido recusado não pode travar a sincronização de todos (09/12/2026).
+          if (!(e && e.status >= 400 && e.status < 500 && e.status !== 401)) throw e;
+          const q = pedido(p.id);
+          if (q) { q._erro = e.message || 'O servidor recusou a gravação.'; gravarLocal(q, false); }
+          console.warn('pedido ' + p.id + ' recusado pelo servidor:', e.message);
+          window.dispatchEvent(new CustomEvent('cff-recusado', { detail: p.id }));
           mudou = true;
         }
       }
       return mudou;
+    },
+    async empurrarUm(p) {
+      const dados = limpo(p);
+      if (ehTemp(p.id)) {
+        dados.pendenteSinal = false;
+        const tempId = p.id; delete dados.id;
+        const row = await Nuvem.criarPedido(p.fazendaId, dados);
+        const novo = deServidor(row);
+        const ps = pedidos().filter(x => x.id !== tempId); ps.push(novo); gravar(K.pedidos, ps);
+        const a = ler(K.alias, {}); a[tempId] = novo.id; gravar(K.alias, a);
+      } else {
+        const row = await Nuvem.atualizarPedido(p.id, p._v || 1, dados);
+        if (row) { gravarLocal(deServidor(row), false); }
+        else {
+          // Outra pessoa alterou antes: fica valendo a versão do servidor.
+          const s = await Nuvem.baixarPedido(p.id);
+          if (s) gravarLocal(deServidor(s), false);
+          window.dispatchEvent(new CustomEvent('cff-conflito', { detail: p.id }));
+        }
+      }
     },
     async puxar() {
       const cursor = ler(K.cursor, null);
@@ -165,6 +177,16 @@
     gravar(K.dono, chaveUsuario);
   }
   function pendentes() { return pedidos().filter(p => p._pendente).length; }
+  // Pedido recusado pelo servidor: joga fora o que só existe neste aparelho e volta a valer o do servidor
+  // (pedido novo que nunca chegou ao servidor some deste aparelho).
+  async function descartarLocal(id) {
+    const p = pedido(id); if (!p) return;
+    const s = ehTemp(p.id) ? null : await Nuvem.baixarPedido(p.id);
+    const ps = pedidos().filter(x => x.id !== p.id);
+    if (s) ps.push(deServidor(s));
+    gravar(K.pedidos, ps);
+    window.dispatchEvent(new Event('cff-mudou'));
+  }
 
   // ---- Dados de exemplo (só para os testes automáticos, sem login)
   function base(o) {
@@ -185,5 +207,5 @@
   }
   function resetar() { localStorage.removeItem(K.pedidos); localStorage.removeItem(K.seq); semear(); }
 
-  window.Store = { pedidos, pedido, salvar, novoId, log, sessao, setSessao, guardarPdf, lerPdf, semear, resetar, diaISO, agora, Sinc, prepararUsuario, pendentes, ehTemp };
+  window.Store = { pedidos, pedido, salvar, novoId, log, sessao, setSessao, guardarPdf, lerPdf, semear, resetar, diaISO, agora, Sinc, prepararUsuario, pendentes, ehTemp, descartarLocal };
 })();

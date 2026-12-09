@@ -145,6 +145,7 @@
     window.addEventListener('online', () => { toast('✔ Sinal voltou. Enviando o que ficou guardado…', 'ok'); Store.Sinc.agendar(0); });
     window.addEventListener('offline', () => toast('Sem sinal. O que você fizer fica guardado e é enviado quando o sinal voltar.', 'alerta'));
     window.addEventListener('cff-sincronizou', () => { renderSuave(); if (window.Campo) Campo.checarAviso(); });
+    window.addEventListener('cff-recusado', e => { const p = Store.pedido(e.detail); toast('⚠ O servidor NÃO aceitou ' + (p && !Store.ehTemp(p.id) ? 'o pedido #' + p.id : 'um pedido novo') + ': ' + (p && p._erro || '') + '. A equipe não está vendo essa mudança — abra o pedido para resolver.', 'erro'); renderSuave(); });
     window.addEventListener('cff-conflito', e => { toast('O pedido #' + e.detail + ' foi alterado por outra pessoa ao mesmo tempo. A tela mostra a versão mais nova; confira e refaça se precisar.', 'alerta'); renderSuave(); });
     window.addEventListener('cff-saiu', () => { toast('Sua sessão terminou. Entre de novo.', 'alerta'); estado.tela = null; render(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.Sinc.agendar(0); });

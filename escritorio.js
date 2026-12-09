@@ -137,7 +137,8 @@
     const f = App.fazenda(p.fazendaId) || {};
     const ok = (l, v) => l + ' ' + (v ? '✔' : '✖');
     return '<button class="tk tk-' + p.status + '" onclick="App.ir(\'e_pedido\',{id:\'' + p.id + '\'})">' +
-      '<div class="tk-l1"><b>' + E(f.nome) + '</b><span>' + (Store.ehTemp(p.id) ? 'salvando…' : '#' + p.id) + '</span></div>' +
+      '<div class="tk-l1"><b>' + E(f.nome) + '</b><span>' + (p._erro ? '⚠ não salvo' : Store.ehTemp(p.id) ? 'salvando…' : '#' + p.id) + '</span></div>' +
+      (p._erro ? '<div class="tk-erro">⚠ NÃO CHEGOU AO SERVIDOR · abra para resolver</div>' : '') +
       '<div>' + destinoNome(p.destino) + ' · ' + p.caixas + ' cx · ' + p.toneladas + ' t</div>' +
       '<div>' + App.dataCurta(p.data) + (p.placa ? ' · ' + E(p.placa) : ' · <i>sem placa</i>') + '</div>' +
       '<div class="tk-arr">' + E(Regras.resumoArrendatarios(p.caixasLista)) + '</div>' +
@@ -294,7 +295,8 @@
     const stTxt = Regras.STATUS[p.status];
     return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button>' +
       '<h2>Pedido ' + (Store.ehTemp(p.id) ? '(salvando…)' : '#' + p.id) + ' · ' + E(f.nome) + ' <span class="st st-' + p.status + '">' + stTxt + '</span></h2>' +
-      '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div></div>' +
+      '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div>' +
+      (p._erro ? '<div class="erro-serv"><b>⚠ Este pedido NÃO foi gravado no servidor</b> — o resto da equipe não está vendo estas mudanças.<br>Motivo: <b>' + E(p._erro) + '</b><br>Para resolver: desfaça o que não foi salvo' + (Store.ehTemp(p.id) ? ' (este pedido novo sai deste computador)' : ' (o pedido volta a ficar como está no servidor)') + ' e refaça com o documento certo.<br><button class="btn-e btn-e-vermelho" onclick="Esc.desfazerLocal(\'' + p.id + '\')">Desfazer o que não foi salvo</button></div>' : '') + '</div>' +
       '<div class="det">' +
       '<section class="det-col"><h3>Dados do caminhão</h3>' +
       '<label>Destino<select data-k="destino" onchange="Esc.setCampo(\'' + p.id + '\',\'destino\',this.value)"' + dis + '>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (p.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select></label>' +
@@ -684,5 +686,13 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
-  window.Esc = { periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  // Pedido recusado pelo servidor (ex.: GTV já usada em outro pedido): volta ao que está no servidor.
+  async function desfazerLocal(id) {
+    const p = Store.pedido(id); if (!p) return;
+    if (!await App.confirmar('Desfazer o que não foi salvo neste pedido? ' + (Store.ehTemp(p.id) ? 'Este pedido novo nunca chegou ao servidor e vai sair deste computador.' : 'Ele volta a ficar como está no servidor (o que a equipe está vendo).') + ' Depois, refaça com o documento certo.', 'SIM, DESFAZER', 'NÃO')) return;
+    try { await Store.descartarLocal(id); } catch (e) { App.toast('Não deu: ' + App.msgErro(e), 'erro'); return; }
+    App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
+    if (Store.pedido(id)) App.render(); else App.ir('e_fila');
+  }
+  window.Esc = { desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();
