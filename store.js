@@ -16,7 +16,10 @@
   const naNuvem = () => !!(window.Nuvem && Nuvem.logado());
   const ehTemp = id => /^T/.test(String(id || ''));
 
-  function pedidos() { return ler(K.pedidos, []); }
+  // Nomes em MAIÚSCULAS (gestor, 10/12/2026): pedidos antigos com "Marcos Nunes" passam a mostrar "MARCOS NUNES".
+  const maiusc = s => String(s || '').toLocaleUpperCase('pt-BR');
+  function padronizar(p) { (p && p.caixasLista || []).forEach(c => { if (c && c.arrendatario) c.arrendatario = maiusc(c.arrendatario); }); return p; }
+  function pedidos() { return ler(K.pedidos, []).map(padronizar); }
   function resolver(id) { const a = ler(K.alias, {}); return a[id] || id; }
   function pedido(id) { const r = resolver(id); return pedidos().find(p => p.id === r) || null; }
   function gravarLocal(p, pendente) {

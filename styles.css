@@ -215,6 +215,7 @@ input,select{ font:inherit; }
 .e-form input:focus{ border-color:var(--verde2); outline:none; }
 /* Escritório vendo como fazenda */
 .btn-e-claro{ background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.35); }
+.btn-e-claro.btn-e-alerta{ background:#f5b800; color:#1d1d1d; border-color:#f5b800; }
 .e-acoes{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .faixa-esc{ background:var(--amarelo); color:#2b2200; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 12px; font-size:14px; }
 .faixa-esc span{ flex:1; min-width:160px; }

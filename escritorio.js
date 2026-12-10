@@ -114,7 +114,7 @@
     const polos = [...new Set(DADOS.fazendas.map(f => f.polo))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const cancelados = ps.filter(p => p.status === 'cancelado');
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
-    return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button><button class="btn-e btn-e-claro btn-resumo' + (resumoVisivel ? ' on' : '') + '" onclick="Esc.alternarResumo()" title="Números da operação: atendidas por pessoa, fazendas e cancelados">📈 Resumo</button>') +
+    return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>' + excelPastaBotao() + '<button class="btn-e btn-e-claro btn-resumo' + (resumoVisivel ? ' on' : '') + '" onclick="Esc.alternarResumo()" title="Números da operação: atendidas por pessoa, fazendas e cancelados">📈 Resumo</button>') +
       '<main class="e-body">' + blocoAprovacoes() + blocoResumo(todos) + '<div class="e-filtros">' +
       '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
       '<select onchange="Esc.filtrar(\'polo\',this.value)" aria-label="Polo"><option value="">Todos os polos</option>' + polos.map(p => '<option' + (filtro.polo === p ? ' selected' : '') + '>' + E(p) + '</option>').join('') + '</select>' +
@@ -715,6 +715,97 @@
     App.toast('✔ Excel gerado com ' + linhas.length + ' linha(s) (uma por caixa).', 'ok');
   }
 
+  // ---------- EXCEL AUTOMÁTICO NA PASTA (gestor, 10/12/2026)
+  // O gestor aponta uma vez o arquivo "CONTROLE APP GC.xlsx" na pasta do APP (Google Drive).
+  // Enquanto o painel estiver aberto neste computador, o arquivo é regravado a cada pedido novo
+  // ou atendimento de qualquer pessoa (evento cff-mudou, que também vem da sincronização).
+  const EXCEL_NOME = 'CONTROLE APP GC.xlsx';
+  const xp = { handle: null, estado: 'off', hora: '', ultimo: '', timer: null, iniciado: false, msg: '' };
+  const temPasta = () => typeof window.showSaveFilePicker === 'function';
+  function idb(modo, fn) {
+    return new Promise((ok, falha) => {
+      const r = indexedDB.open('cff_excel', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('h');
+      r.onerror = () => falha(r.error);
+      r.onsuccess = () => {
+        try { const t = r.result.transaction('h', modo); const q = fn(t.objectStore('h')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => falha(t.error); }
+        catch (e) { falha(e); }
+      };
+    });
+  }
+  function excelPastaBotao() {
+    if (!temPasta()) return '';
+    if (!xp.iniciado) { xp.iniciado = true; setTimeout(iniciarExcelPasta); }
+    const txt = { off: '📁 Excel na pasta', ok: '📁 Excel na pasta ✔ ' + xp.hora, reativar: '📁 Reativar Excel na pasta', erro: '📁 ⚠ Excel não gravado' }[xp.estado];
+    const tit = { off: 'Gravar o ' + EXCEL_NOME + ' na pasta do APP e manter atualizado', ok: EXCEL_NOME + ' atualizado às ' + xp.hora + '. Atualiza sozinho enquanto este painel estiver aberto.', reativar: 'O navegador pede para confirmar de novo o acesso ao ' + EXCEL_NOME + '. Clique para continuar atualizando.', erro: xp.msg }[xp.estado];
+    return '<button id="excel-pasta" class="btn-e btn-e-claro' + (xp.estado === 'erro' || xp.estado === 'reativar' ? ' btn-e-alerta' : '') + '" onclick="Esc.configurarExcelPasta()" title="' + E(tit) + '">' + E(txt) + '</button>';
+  }
+  function atualizarBotaoExcel() {
+    const b = document.getElementById('excel-pasta'); if (!b) return;
+    const t = document.createElement('div'); t.innerHTML = excelPastaBotao(); b.replaceWith(t.firstChild);
+  }
+  async function iniciarExcelPasta() {
+    window.addEventListener('cff-mudou', agendarExcelPasta);
+    try { xp.handle = await idb('readonly', s => s.get('arquivo')); } catch (e) { xp.handle = null; }
+    if (!xp.handle) return;
+    let perm = 'prompt'; try { perm = await xp.handle.queryPermission({ mode: 'readwrite' }); } catch (e) { }
+    xp.estado = perm === 'granted' ? 'ok' : 'reativar';
+    if (xp.estado === 'ok') await escreverExcelPasta(); else atualizarBotaoExcel();
+  }
+  async function configurarExcelPasta() {
+    if (!temPasta()) { App.toast('Este navegador não grava em pasta. Use o Chrome ou o Edge no computador.', 'alerta'); return; }
+    try {
+      if (xp.handle && xp.estado !== 'ok') {
+        if (await xp.handle.requestPermission({ mode: 'readwrite' }) === 'granted') { xp.estado = 'ok'; xp.ultimo = ''; await escreverExcelPasta(); App.toast('✔ ' + EXCEL_NOME + ' voltou a ser atualizado.', 'ok'); }
+        return;
+      }
+      if (xp.handle && xp.estado === 'ok' && !await App.confirmar(EXCEL_NOME + ' já está sendo atualizado (última vez às ' + xp.hora + '). Escolher outro lugar para o arquivo?', 'ESCOLHER OUTRO LUGAR', 'NÃO')) return;
+      const h = await window.showSaveFilePicker({ suggestedName: EXCEL_NOME, types: [{ description: 'Planilha do Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] });
+      xp.handle = h; xp.estado = 'ok'; xp.ultimo = '';
+      try { await idb('readwrite', s => s.put(h, 'arquivo')); } catch (e) { }
+      const gravou = await escreverExcelPasta();
+      if (gravou) App.toast('✔ ' + h.name + ' gravado. Ele se atualiza sozinho enquanto este painel estiver aberto.', 'ok');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;   // fechou a janela sem escolher
+      App.toast('Não deu para gravar o Excel: ' + App.msgErro(e), 'erro');
+    }
+  }
+  function agendarExcelPasta() {
+    if (xp.estado !== 'ok' && xp.estado !== 'erro') return;
+    clearTimeout(xp.timer); xp.timer = setTimeout(escreverExcelPasta, 3000);
+  }
+  async function escreverExcelPasta() {
+    if (!xp.handle || (xp.estado !== 'ok' && xp.estado !== 'erro')) return false;
+    for (let i = 0; i < 20 && !window.XLSX; i++) await new Promise(r => setTimeout(r, 500));   // biblioteca do Excel ainda carregando
+    if (!window.XLSX) { clearTimeout(xp.timer); xp.timer = setTimeout(escreverExcelPasta, 5000); return false; }
+    const linhas = Regras.linhasExcel(Store.pedidos(), DADOS.fazendas);
+    const assinatura = JSON.stringify(linhas);
+    if (assinatura === xp.ultimo && xp.estado === 'ok') return true;   // nada mudou no conteúdo
+    const ws = linhas.length ? XLSX.utils.json_to_sheet(linhas) : XLSX.utils.aoa_to_sheet([['Nenhum pedido ainda']]);
+    if (linhas.length) ws['!cols'] = Object.keys(linhas[0]).map(k => ({ wch: Math.max(12, k.length + 2) }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Fechamento Aberto');
+    const dados = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    try {
+      const w = await xp.handle.createWritable();
+      await w.write(new Blob([dados], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      await w.close();
+      xp.ultimo = assinatura; xp.estado = 'ok'; xp.msg = '';
+      xp.hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { xp.estado = 'reativar'; }
+      else {
+        const novo = xp.estado !== 'erro';
+        xp.estado = 'erro';
+        xp.msg = 'Não consegui gravar o ' + EXCEL_NOME + '. Se ele estiver aberto no Excel, feche-o: tento de novo a cada minuto.';
+        if (novo) App.toast('⚠ ' + xp.msg, 'alerta');
+        clearTimeout(xp.timer); xp.timer = setTimeout(escreverExcelPasta, 60000);
+      }
+    }
+    atualizarBotaoExcel();
+    return xp.estado === 'ok';
+  }
+
   // Pedido recusado pelo servidor (ex.: GTV já usada em outro pedido): volta ao que está no servidor.
   async function desfazerLocal(id) {
     const p = Store.pedido(id); if (!p) return;
@@ -723,5 +814,5 @@
     App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
     if (Store.pedido(id)) App.render(); else App.ir('e_fila');
   }
-  window.Esc = { desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();
