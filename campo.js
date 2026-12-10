@@ -124,6 +124,7 @@
     App.ir('c_p1');
   }
   function total() { return rascunho.caixasLista.length; }
+  function titulo() { return rascunho && rascunho.editandoId ? 'Alterar pedido nº ' + rascunho.editandoId : 'Pedir caminhão'; }
   function caixasProntas() { return total() >= 1 && rascunho.caixasLista.every(c => c.arrendatario); }
   function listaCaixasHtml(lista, varios) {
     return lista.map((c, i) => '<div class="cx-res"><b>Caixa ' + (i + 1) + '</b>' + (varios ? ' · ' + E(c.arrendatario) : '') + (c.numero ? ' · nº ' + E(c.numero) : '') + '</div>').join('');
@@ -138,7 +139,7 @@
     let outros = '';
     if (r.outroDia) { for (let i = 2; i <= 7; i++) { const iso = Store.diaISO(i); outros += dia(iso, App.dataCurta(iso)); } }
     const outroSel = r.data && r.data !== Store.diaISO(0) && r.data !== Store.diaISO(1);
-    return topo('Pedir caminhão', 'Passo 1 de 4', 'Campo.cancelarRascunho()') + '<main class="c-body">' + dots(1) +
+    return topo(titulo(), 'Passo 1 de 4', 'Campo.cancelarRascunho()') + '<main class="c-body">' + dots(1) +
       '<div class="pergunta">Para onde vai?</div>' +
       Object.keys(Regras.DESTINOS).map(d => '<button class="btn btn-xl btn-opcao ' + (r.destino === d ? 'sel' : '') + '" onclick="Campo.setDestino(\'' + d + '\')"><span class="ico">🏭</span>' + destinoNome(d).toUpperCase() + (r.destino === d ? '<span class="check">✔</span>' : '') + '</button>').join('') +
       '<div class="pergunta">Quando?</div><div class="dias">' + dia(Store.diaISO(0), 'HOJE') + dia(Store.diaISO(1), 'AMANHÃ') +
@@ -151,6 +152,11 @@
   function setData(iso) { rascunho.data = iso; App.render(); }
   function outroDia() { rascunho.outroDia = !rascunho.outroDia; App.render(); }
   async function cancelarRascunho() {
+    if (rascunho && rascunho.editandoId) {
+      const id = rascunho.editandoId;
+      if (await App.confirmar('Desistir da alteração? O pedido fica como estava.', 'SIM, DESISTIR', 'NÃO, CONTINUAR')) { rascunho = null; App.ir('c_pedido', { id }); }
+      return;
+    }
     if (total() === 0 && !rascunho.destino) { rascunho = null; App.ir('c_inicio'); return; }
     if (await App.confirmar('Desistir deste pedido? Nada será enviado.', 'SIM, DESISTIR', 'NÃO, CONTINUAR')) { rascunho = null; App.ir('c_inicio'); }
   }
@@ -167,7 +173,7 @@
         f.arrendatarios.map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select></label>' : '') +
       '<label class="cx-lbl"><span>Número da caixa <span class="opc opc-imp">coloque o número</span></span><input class="cx-num" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="ex.: 112388" value="' + E(c.numero) + '" oninput="Campo.setNum(' + i + ',this.value)"></label></div>').join('');
     const falta = t && !caixasProntas();
-    return topo('Pedir caminhão', 'Passo 2 de 4', 'App.ir(\'c_p1\')') + '<main class="c-body">' + dots(2) +
+    return topo(titulo(), 'Passo 2 de 4', 'App.ir(\'c_p1\')') + '<main class="c-body">' + dots(2) +
       '<div class="pergunta">Quais caixas vão neste caminhão?</div><div class="dica-sub">Escolha de 1 a ' + MAX_CAIXAS + ' caixas' + (varios ? ', de quem é cada uma' : '') + ' e coloque o <b>número de cada caixa</b>.</div>' + qtd + cards +
       (!varios && t ? '<div class="dica-sub" style="text-align:center">Arrendatário: ' + E(f.arrendatarios[0]) + '</div>' : '') +
       '<button id="p2-seguir" class="btn btn-verde btn-seguir" ' + (caixasProntas() ? '' : 'disabled') + ' onclick="Campo.p2Seguir()">' + (!t ? 'ESCOLHA AS CAIXAS' : falta ? 'ESCOLHA DE QUEM É CADA CAIXA' : 'CONTINUAR ➜') + '</button></main>';
@@ -190,7 +196,7 @@
   App.registrar('c_p3', () => {
     if (!rascunho) { setTimeout(() => App.ir('c_inicio')); return ''; }
     const r = rascunho, t = total(), tpc = Regras.TON_POR_CAIXA[r.destino];
-    return topo('Pedir caminhão', 'Passo 3 de 4', 'App.ir(\'c_p2\')') + '<main class="c-body">' + dots(3) +
+    return topo(titulo(), 'Passo 3 de 4', 'App.ir(\'c_p2\')') + '<main class="c-body">' + dots(3) +
       '<div class="pergunta">Quantas toneladas?</div>' +
       '<div class="contador contador-g"><span class="cont-ctrl"><button class="cbtn" onclick="Campo.ton(-1)" ' + (r.toneladas > 1 ? '' : 'disabled') + ' aria-label="Menos">−</button><b class="cont-n">' + r.toneladas + ' t</b><button class="cbtn" onclick="Campo.ton(1)" aria-label="Mais">+</button></span></div>' +
       '<div class="dica-sub" style="text-align:center">' + (r.tonManual ? 'Você ajustou. Padrão: ' + Regras.calcToneladas(r.destino, t) + ' t <button class="link" onclick="Campo.tonPadrao()">voltar ao padrão</button>' : t + ' caixa' + (t > 1 ? 's' : '') + ' × ' + tpc + ' t (' + destinoNome(r.destino) + '). Ajuste se precisar.') + '</div>' +
@@ -224,12 +230,13 @@
     const varios = fz().arrendatarios.length > 1;
     const placa = Regras.normalizaPlaca(r.placa);
     const linha = (rot, val, volta) => '<button class="conf-linha" onclick="App.ir(\'' + volta + '\')"><span>' + rot + '</span><b>' + val + '</b><i>✎</i></button>';
-    return topo('Confira o pedido', 'Passo 4 de 4', 'App.ir(\'c_p3\')') + '<main class="c-body">' + dots(4) +
+    return topo(rascunho.editandoId ? titulo() : 'Confira o pedido', rascunho.editandoId ? 'Confira e salve' : 'Passo 4 de 4', 'App.ir(\'c_p3\')') + '<main class="c-body">' + dots(4) +
       '<div class="conf">' + linha('Destino', destinoNome(r.destino), 'c_p1') + linha('Dia', App.dataCurta(r.data), 'c_p1') +
       linha(t + (t > 1 ? ' caixas' : ' caixa'), listaCaixasHtml(r.caixasLista, varios) + (varios ? '' : E(fz().arrendatarios[0])), 'c_p2') +
       linha('Toneladas', r.toneladas + ' t', 'c_p3') + linha('Placa', E(placa), 'c_p3') + '</div>' +
-      '<div class="dica-sub" style="text-align:center">Algo errado? Toque na linha para corrigir.</div>' +
-      '<button id="btn-enviar" class="btn btn-xl btn-verde" onclick="Campo.enviar()"><span class="ico">✔</span>ENVIAR PEDIDO</button></main>';
+      '<div class="dica-sub" style="text-align:center">' + (r.editandoId ? 'Toque na linha que quer mudar (caixas, placa…).' : 'Algo errado? Toque na linha para corrigir.') + '</div>' +
+      '<button id="btn-enviar" class="btn btn-xl btn-verde" onclick="Campo.enviar()"><span class="ico">✔</span>' + (r.editandoId ? 'SALVAR ALTERAÇÃO' : 'ENVIAR PEDIDO') + '</button>' +
+      (r.editandoId ? '<button class="btn btn-borda btn-m" onclick="Campo.cancelarRascunho()">Desistir da alteração</button>' : '') + '</main>';
   });
 
   async function enviar() {
@@ -240,6 +247,7 @@
     const f = fz(), r = rascunho;
     if (!caixasProntas()) { enviando = false; App.toast('Confira as caixas.', 'alerta'); App.ir('c_p2'); return; }
     const caixasLista = r.caixasLista.slice(0, MAX_CAIXAS).map(c => ({ arrendatario: c.arrendatario, numero: String(c.numero || '').trim() }));
+    if (r.editandoId) { salvarAlteracao(r, caixasLista); return; }
     const novo = { fazendaId: f.id, destino: r.destino, data: r.data, caixasLista, caixas: caixasLista.length, toneladas: r.toneladas };
     if (Regras.pedidoDuplicado(novo, Store.pedidos())) {
       const sim = await App.confirmar('Você já pediu um caminhão igual para ' + App.dataCurta(r.data) + ' (' + destinoNome(r.destino) + ', ' + novo.caixas + ' caixas). Pedir OUTRO caminhão?', 'SIM, É OUTRO CAMINHÃO', 'NÃO, FOI ENGANO');
@@ -254,6 +262,32 @@
     Store.salvar(p);
     rascunho = null; enviando = false;
     App.ir('c_ok', { id: p.id });
+  }
+
+  // ---------- ALTERAR PEDIDO AINDA NÃO ATENDIDO (gestor, 10/12/2026)
+  // Mesma regra do cancelar: a fazenda mexe enquanto o escritório não começou.
+  function alterar(id) {
+    const p = Store.pedido(id);
+    if (!Regras.podeCancelar(p, 'fazenda')) { App.toast('O escritório já começou este pedido. Para mudar agora, fale com eles.', 'alerta'); App.render(); return; }
+    const n = (p.caixasLista || []).length;
+    rascunho = { editandoId: p.id, destino: p.destino, data: p.data, caixasLista: (p.caixasLista || []).map(c => ({ arrendatario: c.arrendatario || '', numero: c.numero || '' })),
+      toneladas: p.toneladas, tonManual: Number(p.toneladas) !== Regras.calcToneladas(p.destino, n), placa: p.placa || '',
+      outroDia: p.data !== Store.diaISO(0) && p.data !== Store.diaISO(1) };
+    enviando = false;
+    App.ir('c_p4');
+  }
+  function salvarAlteracao(r, caixasLista) {
+    const id = r.editandoId, p = Store.pedido(id);
+    const fim = () => { rascunho = null; enviando = false; App.ir('c_pedido', { id }); };
+    if (!Regras.podeCancelar(p, 'fazenda')) { App.toast('O escritório começou este pedido agora. A alteração não foi salva: fale com eles.', 'alerta'); fim(); return; }
+    const depois = { destino: r.destino, data: r.data, caixasLista, caixas: caixasLista.length, toneladas: r.toneladas, placa: Regras.normalizaPlaca(r.placa) };
+    const m = Regras.mudancasPedido(p, depois);
+    if (!m.length) { App.toast('Nada mudou no pedido.'); fim(); return; }
+    Object.assign(p, depois);
+    p.historico.push({ usuario: autor(), acao: 'alterou o pedido: ' + m.join('; '), em: Store.agora() });
+    Store.salvar(p);
+    App.toast('✔ Pedido alterado. O escritório já vê a mudança.', 'ok');
+    fim();
   }
 
   App.registrar('c_ok', ({ id }) => {
@@ -289,8 +323,9 @@
       linha('Toneladas', p.toneladas + ' t') + linha('Placa', p.placa ? E(p.placa) : 'a definir') + (p.nfs.length ? linha('Nota fiscal', p.nfs.map(n => E(n.numero)).join(', ')) : '') + '</div>' +
       (p.status === 'enviado' ? '<button class="btn btn-xl btn-amarelo" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})"><span class="ico">📄</span>VER DOCUMENTO</button>' : '') +
       (p.status === 'aguardando' || p.status === 'documentos' || p.status === 'pronto' ? '<div class="dica-sub" style="text-align:center">' + (p.status === 'aguardando' ? 'O escritório ainda não começou este pedido.' : 'O escritório já está preparando a nota e a GTV.') + '</div>' : '') +
+      (pode ? '<button class="btn btn-borda btn-m" onclick="Campo.alterar(\'' + p.id + '\')">✏ ALTERAR ESTE PEDIDO <small>(caixas, placa…)</small></button>' : '') +
       (pode ? '<button class="btn btn-vermelho-borda btn-m" onclick="Campo.cancelar(\'' + p.id + '\')">✖ CANCELAR ESTE PEDIDO</button>' : '') +
-      (!pode && (p.status === 'documentos' || p.status === 'pronto') ? '<div class="dica-sub" style="text-align:center">Para cancelar agora, fale com o escritório.</div>' : '') +
+      (!pode && (p.status === 'documentos' || p.status === 'pronto') ? '<div class="dica-sub" style="text-align:center">Para alterar ou cancelar agora, fale com o escritório.</div>' : '') +
       '</main>';
   });
   async function cancelar(id) {
@@ -347,5 +382,5 @@
     } catch (e) { App.toast(e.message || 'Não foi possível abrir o documento.', 'erro'); }
   }
 
-  window.Campo = { escolherFazenda, trocarFazenda, tecla, sair, novoPedido, setDestino, setData, outroDia, cancelarRascunho, setQtd, setArr, setNum, p2Seguir, ton, tonPadrao, setPlaca, p3Seguir, enviar, cancelar, irDocs, doc, checarAviso };
+  window.Campo = { escolherFazenda, trocarFazenda, tecla, sair, novoPedido, setDestino, setData, outroDia, cancelarRascunho, setQtd, setArr, setNum, p2Seguir, ton, tonPadrao, setPlaca, p3Seguir, enviar, cancelar, alterar, irDocs, doc, checarAviso };
 })();

@@ -276,7 +276,15 @@
     const diverge = p.nfs.length && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge';
     const divs = Regras.divergenciasDocs(p, Store.diaISO(0));
     const sol = p.solicitacaoAlteracao || null;
-    const caixasInputs = (p.caixasLista || []).map((c, k) => '<label class="cx"><span>Caixa ' + (k + 1) + ' · ' + E(c.arrendatario) + '</span><input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="nº da caixa (sem nº = TBD)" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></label>');
+    const arrs = f.arrendatarios || [], nCx = (p.caixasLista || []).length;
+    // Arrendatário da caixa: com mais de um na fazenda, dá para escolher (vale para caixa incluída aqui).
+    const arrCx = (c, k) => arrs.length > 1 && !trava
+      ? '<select class="cx-arr' + (c.arrendatario ? '' : ' falta-ind') + '" onchange="Esc.setArrCaixa(\'' + p.id + '\',' + k + ',this.value)"><option value="">— de quem é? —</option>' + arrs.map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select>'
+      : E(c.arrendatario);
+    const caixasInputs = (p.caixasLista || []).map((c, k) => '<div class="cx"><span>Caixa ' + (k + 1) + ' · ' + arrCx(c, k) +
+      (!trava && nCx > 1 ? ' <button class="cx-x" title="Excluir esta caixa" onclick="Esc.excluirCaixa(\'' + p.id + '\',' + k + ')">✖ excluir</button>' : '') + '</span>' +
+      '<input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="nº da caixa (sem nº = TBD)" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></div>');
+    if (!trava && nCx < Regras.MAX_CAIXAS) caixasInputs.push('<button class="btn-e cx-mais" onclick="Esc.incluirCaixa(\'' + p.id + '\')">＋ Incluir caixa</button>');
     const pesoCx = somaNF > 0 && p.caixas ? Math.round(somaNF * 1000 / p.caixas) : 0;
     const docLinha = (tipo, d, idx) => '<div class="doc-l">' +
       '<span class="doc-ic">' + (d.pdfId ? '📄' : '🗒') + '</span><div class="doc-campos">' +
@@ -372,6 +380,27 @@
     editar(id, p => { p[campo] = v; }, 'alterou ' + rot + ' de ' + mostra(antes) + ' para ' + mostra(v));
   }
   function setCaixa(id, i, v) { const val = String(v).trim(); editar(id, p => { if (p.caixasLista[i]) p.caixasLista[i].numero = val; }, 'alterou nº da caixa ' + (i + 1) + ' para ' + (val || '(vazio)')); }
+  // Incluir/excluir caixa (gestor, 10/12/2026). Toneladas no padrão acompanham; ajustadas à mão ficam.
+  function mudarQtdCaixas(id, delta, fn, acao) {
+    const p = Store.pedido(id), antes = p.caixasLista.length;
+    const ton = Regras.tonAposCaixas(p.destino, p.toneladas, antes, antes + delta);
+    if (ton !== Number(p.toneladas)) acao += '; toneladas de ' + p.toneladas + ' para ' + ton;
+    editar(id, q => { fn(q); q.caixas = q.caixasLista.length; q.toneladas = ton; }, acao);
+  }
+  function incluirCaixa(id) {
+    const p = Store.pedido(id); if (!p) return;
+    if (p.caixasLista.length >= Regras.MAX_CAIXAS) { App.toast('No máximo ' + Regras.MAX_CAIXAS + ' caixas por caminhão.', 'alerta'); return; }
+    const arrs = (App.fazenda(p.fazendaId) || {}).arrendatarios || [];
+    mudarQtdCaixas(id, 1, q => { q.caixasLista.push({ arrendatario: arrs.length === 1 ? arrs[0] : '', numero: '' }); }, 'incluiu a caixa ' + (p.caixasLista.length + 1));
+  }
+  async function excluirCaixa(id, k) {
+    const p = Store.pedido(id); if (!p || !p.caixasLista[k]) return;
+    if (p.caixasLista.length <= 1) { App.toast('O pedido precisa de pelo menos 1 caixa. Para desistir, cancele o pedido.', 'alerta'); return; }
+    const c = p.caixasLista[k];
+    if (!await App.confirmar('Excluir a caixa ' + (k + 1) + (c.numero ? ' (nº ' + c.numero + ')' : '') + ' deste pedido?', 'SIM, EXCLUIR', 'NÃO')) return;
+    mudarQtdCaixas(id, -1, q => { q.caixasLista.splice(k, 1); }, 'excluiu a caixa ' + (k + 1) + ' (' + (c.numero ? 'nº ' + c.numero : 'sem nº') + (c.arrendatario ? ', ' + c.arrendatario : '') + ')');
+  }
+  function setArrCaixa(id, k, v) { editar(id, p => { if (p.caixasLista[k]) p.caixasLista[k].arrendatario = v; }, 'marcou a caixa ' + (k + 1) + ' como de ' + (v || '(ninguém)')); }
   function lista(p, tipo) { return tipo === 'NF' ? p.nfs : p.gtvs; }
   // NF ou GTV já usada em outro pedido (ou em outra linha deste)? Retorna a mensagem, ou null.
   function usadoEm(tipo, numero, pedidoId, idx) {
@@ -694,5 +723,5 @@
     App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
     if (Store.pedido(id)) App.render(); else App.ir('e_fila');
   }
-  window.Esc = { desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
 })();

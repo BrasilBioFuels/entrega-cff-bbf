@@ -17,6 +17,29 @@
     return (TON_POR_CAIXA[destino] || 0) * (Number(caixas) || 0);
   }
 
+  // Edição de pedido ainda não atendido (gestor, 10/12/2026): o que mudou, em frases para o histórico.
+  function mudancasPedido(a, b) {
+    const m = [], dest = d => DESTINOS[d] ? DESTINOS[d].nome : (d || '(nenhum)');
+    if ((a.destino || '') !== (b.destino || '')) m.push('destino de ' + dest(a.destino) + ' para ' + dest(b.destino));
+    if ((a.data || '') !== (b.data || '')) m.push('dia de ' + dataBR(a.data) + ' para ' + dataBR(b.data));
+    const ca = a.caixasLista || [], cb = b.caixasLista || [];
+    const desc = c => (String(c.numero || '').trim() ? 'nº ' + String(c.numero).trim() : 'sem nº') + (c.arrendatario ? ' (' + c.arrendatario + ')' : '');
+    for (let i = 0; i < Math.max(ca.length, cb.length); i++) {
+      const x = ca[i], y = cb[i];
+      if (!x) m.push('incluiu a caixa ' + (i + 1) + ': ' + desc(y));
+      else if (!y) m.push('excluiu a caixa ' + (i + 1) + ': ' + desc(x));
+      else if (desc(x) !== desc(y)) m.push('caixa ' + (i + 1) + ' de ' + desc(x) + ' para ' + desc(y));
+    }
+    if (Number(a.toneladas) !== Number(b.toneladas)) m.push('toneladas de ' + a.toneladas + ' para ' + b.toneladas);
+    const pa = normalizaPlaca(a.placa), pb = normalizaPlaca(b.placa);
+    if (pa !== pb) m.push('placa de ' + (pa || '(vazia)') + ' para ' + (pb || '(vazia)'));
+    return m;
+  }
+  // Ao mudar a quantidade de caixas: se as toneladas estavam no padrão, seguem o padrão; se alguém ajustou, ficam.
+  function tonAposCaixas(destino, tonAtual, nAntes, nDepois) {
+    return Number(tonAtual) === calcToneladas(destino, nAntes) ? calcToneladas(destino, nDepois) : Number(tonAtual);
+  }
+
   function normalizaPlaca(s) {
     const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!c) return '';
@@ -62,6 +85,7 @@
     (p.nfs || []).forEach(d => { if (d && typeof d === 'object' && !d.destino) falta.push('indústria da NF ' + (d.numero || '')); });
     (p.gtvs || []).forEach(d => { if (d && typeof d === 'object' && !d.destino) falta.push('indústria da GTV ' + (d.numero || '')); });
     if (!placaValida(p.placa)) falta.push('placa');
+    (p.caixasLista || []).forEach((c, i) => { if (c && !c.arrendatario) falta.push('de quem é a caixa ' + (i + 1)); });   // caixa incluída pelo escritório
     if (!String(p.transportador || '').trim()) falta.push('transportadora');   // decisão do gestor, 02/12
     return { ok: falta.length === 0, falta };
   }
@@ -339,7 +363,7 @@
 
   window.Regras = {
     resumoOperacao, duracaoCurta,
-    MAX_CAIXAS, LOCAL_COLETA, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, mudancasPedido, tonAposCaixas, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
   };
 })();
