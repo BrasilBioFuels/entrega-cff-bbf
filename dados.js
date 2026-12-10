@@ -16,7 +16,7 @@ window.DADOS = {
     { id: 'coelho', nome: 'COELHO', polo: 'Tomé Açu', whatsapp: '5591991010603', contato: 'Fernando', arrendatarios: ['Cooperativa TBD'] },
     { id: 'angelim2', nome: 'ANGELIM 2', polo: 'Concórdia', whatsapp: '5591991807127', contato: 'Ronaldo Godez', arrendatarios: ['Ronaldo Godez'] },
     { id: 'santaclara', nome: 'SANTA CLARA', polo: 'Concórdia', whatsapp: '5591993304226', contato: 'Maicon', arrendatarios: ['Coopemariju'] },
-    { id: 'muniz', nome: 'MUNIZ/BUCAIA', polo: 'Concórdia', whatsapp: '5591986248460', contato: 'Marcus Nunes', arrendatarios: ['Marcos Nunes'] },
+    { id: 'muniz', nome: 'MUNIZ/BUCAIA', polo: 'Concórdia', whatsapp: '5591986248460', contato: 'Marcus Nunes', arrendatarios: ['Marcos Nunes', 'Marcelo Mendes'] },
     { id: 'total', nome: 'TOTAL', polo: 'Moju', whatsapp: '', contato: '', arrendatarios: ['TOTAL'] },
     { id: 'japonespontilhao', nome: 'JAPONES PONTILHAO', polo: 'Moju', whatsapp: '', contato: '', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] } // incluída em 02/12/2026
   ],
