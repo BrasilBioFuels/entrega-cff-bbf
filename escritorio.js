@@ -745,7 +745,11 @@
     const t = document.createElement('div'); t.innerHTML = excelPastaBotao(); b.replaceWith(t.firstChild);
   }
   async function iniciarExcelPasta() {
+    // Regrava quando muda algo aqui (cff-mudou) E quando chega mudança de outra pessoa pela sincronização
+    // (cff-sincronizou) — corrigido em 14/12/2026: antes só ouvia cff-mudou e perdia os atendimentos da equipe.
     window.addEventListener('cff-mudou', agendarExcelPasta);
+    window.addEventListener('cff-sincronizou', agendarExcelPasta);
+    setInterval(agendarExcelPasta, 60000);   // rede de segurança: confere a cada minuto (só grava se o conteúdo mudou)
     try { xp.handle = await idb('readonly', s => s.get('arquivo')); } catch (e) { xp.handle = null; }
     if (!xp.handle) return;
     let perm = 'prompt'; try { perm = await xp.handle.queryPermission({ mode: 'readwrite' }); } catch (e) { }
