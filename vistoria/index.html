@@ -415,6 +415,7 @@ async function sync(manual) {
       catch (e) { if (e.status && e.status < 500 && ![401, 408, 429].includes(e.status)) { console.error('ação descartada', S.fila[0], e); toast('Uma alteração foi recusada pelo servidor.'); } else throw e; }
       S.fila.shift(); save();
     }
+    if (manual) S.cadEm = 0; // toque no botão de sinal também atualiza o cadastro de fazendas
     await baixar();
     S.ultimaSync = new Date().toISOString(); S.sessaoVencida = false;
   } catch (e) {
@@ -848,12 +849,76 @@ function cadHTML(u) {
   const q = (S.view.cq || '').toLowerCase();
   const l = F.filter(f => !q || f.nome.toLowerCase().includes(q) || f.polo.toLowerCase().includes(q) || f.arr.join(' ').toLowerCase().includes(q));
   return `<div class="dash" style="margin-top:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
-  <div><div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Fazendas e parcelas</h2><input type="search" id="cq" style="max-width:280px" placeholder="Buscar" value="${esc(S.view.cq || '')}"></div>
+  <div><div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Fazendas e parcelas</h2><input type="search" id="cq" style="max-width:280px" placeholder="Buscar" value="${esc(S.view.cq || '')}">${u.papel === 'master' ? '<button class="btn sm" data-a="fzEd">+ Fazenda</button>' : ''}</div>
   <div class="card scroll" style="padding:4px 8px"><table class="stack"><thead><tr><th>Fazenda</th><th>Polo</th><th>Situação</th><th>Parcelas</th><th>Arrendatário(s)</th></tr></thead><tbody>
-  ${l.map(f => `<tr><td><b>${esc(f.nome)}</b><div class="mut">${esc(f.id)} · ${f.area} ha</div></td><td>${esc(f.polo)}</td><td>${esc(f.st || 'A definir')}<div class="mut">${esc(f.op || '')}</div></td><td>${parc(f).length}</td><td>${f.arr.length ? f.arr.map(esc).join('<br>') : '<span class="mut">sem cadastro</span>'}</td></tr>`).join('')}
+  ${l.map(f => `<tr${u.papel === 'master' ? ` class="cl" data-a="fzEd" data-v="${esc(f.id)}" title="Toque para editar"` : ''}><td><b>${esc(f.nome)}</b><div class="mut">${esc(f.id)} · ${f.area} ha</div></td><td>${esc(f.polo)}</td><td>${esc(f.st || 'A definir')}<div class="mut">${esc(f.op || '')}</div></td><td>${parc(f).length}</td><td>${f.arr.length ? f.arr.map(esc).join('<br>') : '<span class="mut">sem cadastro</span>'}</td></tr>`).join('')}
   </tbody></table></div></div>
   <div>${equipeHTML(u)}
-  <div class="card mut">Fazendas e parcelas: planilha de status das fazendas. Arrendatários: planilha de estimativas. Para corrigir o cadastro, fale com o usuário master.</div></div></div>`;
+  <div class="card mut">Fazendas e parcelas: planilha de status das fazendas. Arrendatários: planilha de estimativas. ${u.papel === 'master' ? 'Toque numa fazenda para editar nome, polo, área, coordenadas, arrendatários e parcelas. As mudanças chegam aos celulares em até 6 horas, ou na hora em que a pessoa tocar no botão de sinal no topo da tela.' : 'Para corrigir o cadastro, fale com o usuário master.'}</div></div></div>`;
+}
+// ---------- cadastro de fazendas (só o master, com sinal)
+const sepParc = t => [...new Set(String(t || '').toUpperCase().split(/[\s,;|]+/).map(x => x.trim()).filter(Boolean))];
+function fzEd(id) {
+  const f = id ? FX[id] : null; const novo = !f;
+  const usadas = f ? S.visitas.filter(v => v.faz === f.id).length : 0;
+  const polos = [...new Set(F.map(x => x.polo))].sort();
+  $('dlgIn').innerHTML = `<h2 style="font-size:22px">${novo ? 'Nova fazenda' : 'Editar ' + esc(f.nome)}</h2>
+  ${usadas ? `<p class="mut">Esta fazenda já tem ${usadas} vistoria(s). Mudanças valem para as próximas; as vistorias feitas ficam como estão.</p>` : ''}
+  <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="l" for="fzId">Código</label><input type="text" id="fzId" value="${esc(f ? f.id : '')}" ${novo ? 'placeholder="ex.: TA-20"' : 'disabled'} autocomplete="off"></div>
+  <div style="flex:2"><label class="l" for="fzNome">Nome da fazenda</label><input type="text" id="fzNome" value="${esc(f ? f.nome : '')}" autocomplete="off"></div></div>
+  <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:2"><label class="l" for="fzPolo">Polo</label><input type="text" id="fzPolo" list="fzPolos" value="${esc(f ? f.polo : '')}" autocomplete="off"><datalist id="fzPolos">${polos.map(p => `<option value="${esc(p)}">`).join('')}</datalist></div>
+  <div style="flex:1"><label class="l" for="fzArea">Área (ha)</label><input type="text" id="fzArea" inputmode="decimal" value="${f && f.area ? String(f.area).replace('.', ',') : ''}"></div></div>
+  <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="l" for="fzSt">Situação</label><input type="text" id="fzSt" value="${esc(f ? f.st : '')}" placeholder="ex.: Sapucaya"></div>
+  <div style="flex:1"><label class="l" for="fzOp">Operação</label><input type="text" id="fzOp" value="${esc(f ? f.op : '')}"></div></div>
+  <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="l" for="fzLat">Latitude</label><input type="text" id="fzLat" inputmode="decimal" value="${f && f.lat != null ? f.lat : ''}" placeholder="-2,4855"></div>
+  <div style="flex:1"><label class="l" for="fzLng">Longitude</label><input type="text" id="fzLng" inputmode="decimal" value="${f && f.lng != null ? f.lng : ''}" placeholder="-48,2027"></div></div>
+  <label class="l" for="fzArr">Arrendatários (um por linha)</label><textarea id="fzArr" rows="3">${esc(f ? f.arr.join('\n') : '')}</textarea>
+  <label class="l" for="fzP">Parcelas (separadas por vírgula ou espaço)</label><textarea id="fzP" rows="4">${esc(f ? parc(f).join(', ') : '')}</textarea>
+  <p class="mut" id="fzConta" style="margin:4px 0 0">${f ? parc(f).length + ' parcela(s)' : ''}</p>
+  <div id="fzErro" class="erro" role="alert"></div>
+  <div class="row" style="margin-top:16px"><button class="btn grow" data-a="fzSalva" data-v="${novo ? '' : esc(f.id)}">Salvar</button><button class="btn alt" data-a="fecha">Cancelar</button></div>`;
+  $('dlg').classList.add('wide'); $('dlg').showModal();
+  $('fzP').addEventListener('input', () => { $('fzConta').textContent = sepParc($('fzP').value).length + ' parcela(s)'; });
+}
+async function fzSalva(id, b) {
+  const E = $('fzErro'); E.textContent = '';
+  const num = (x, nome, min, max) => { const t = String(x).trim().replace(/\s/g, ''); if (!t) return null; const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); if (!isFinite(n) || n < min || n > max) throw nome; return n; };
+  const novo = !id; const cod = novo ? $('fzId').value.trim().toUpperCase() : id;
+  const nome = $('fzNome').value.replace(/\s+/g, ' ').trim(), polo = $('fzPolo').value.replace(/\s+/g, ' ').trim();
+  const arr = [...new Set($('fzArr').value.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean))];
+  const ps = sepParc($('fzP').value);
+  let row;
+  try {
+    if (!/^[A-Z0-9][A-Z0-9-]{0,14}$/.test(cod)) throw 'Código: use letras, números e hífen (ex.: TA-20).';
+    if (novo && FX[cod]) throw 'Já existe uma fazenda com o código ' + cod + '.';
+    if (!nome) throw 'Informe o nome da fazenda.';
+    if (!polo) throw 'Informe o polo.';
+    if (!ps.length) throw 'Informe ao menos uma parcela.';
+    let area, lat, lng;
+    try { area = num($('fzArea').value, 'área', 0, 1e6); } catch { throw 'Área inválida.'; }
+    try { lat = num($('fzLat').value, 'lat', -35, 6); lng = num($('fzLng').value, 'lng', -75, -30); } catch { throw 'Coordenadas inválidas: latitude entre -35 e 6, longitude entre -75 e -30.'; }
+    if ((lat == null) !== (lng == null)) throw 'Preencha latitude e longitude juntas, ou deixe as duas em branco.';
+    row = {polo, nome, area, lat, lng, st: $('fzSt').value.trim(), op: $('fzOp').value.trim(), arr, p: ps.join('|')};
+  } catch (m) { E.textContent = m; return; }
+  if (!online()) { E.textContent = 'Sem sinal. O cadastro de fazendas só pode ser alterado com internet.'; return; }
+  if (!novo) {
+    const antes = parc(FX[id]); const saem = antes.filter(x => !ps.includes(x));
+    const usadas = new Set(S.visitas.filter(v => v.faz === id).flatMap(v => v.parcelas.map(x => x.p)));
+    const comVis = saem.filter(x => usadas.has(x));
+    if (comVis.length && !confirm('As parcelas ' + comVis.join(', ') + ' saem do cadastro, mas já têm vistoria. As vistorias continuam guardadas. Salvar assim mesmo?')) return;
+  }
+  b.disabled = true; b.textContent = 'Salvando…';
+  try {
+    const r = novo ? await rest('POST', 'fazendas', {id: cod, ...row}, 'return=representation') : await rest('PATCH', 'fazendas?id=eq.' + encodeURIComponent(id), row, 'return=representation');
+    if (!r || !r.length) throw new Error('sem permissão');
+    const f = {...r[0], arr: row.arr, area: row.area || 0, lat: row.lat, lng: row.lng, st: row.st, op: row.op, p: row.p};
+    S.fazendas = novo ? [...S.fazendas, f].sort((a, c) => a.polo.localeCompare(c.polo) || a.nome.localeCompare(c.nome)) : S.fazendas.map(x => x.id === id ? f : x);
+    setCadastro(S.fazendas); gravar();
+    $('dlg').close(); toast(novo ? 'Fazenda ' + cod + ' cadastrada.' : 'Fazenda ' + cod + ' atualizada.'); render();
+  } catch (e) {
+    console.error(e); b.disabled = false; b.textContent = 'Salvar';
+    E.textContent = e.status === 409 ? 'Já existe uma fazenda com o código ' + cod + '.' : /permiss/.test(e.message) || e.status === 401 || e.status === 403 ? 'Só o usuário master altera o cadastro de fazendas.' : 'Não foi possível salvar. Tente de novo.';
+  }
 }
 // ---------- equipe e acessos (só com sinal)
 let EQV = null;
@@ -1222,6 +1287,8 @@ document.addEventListener('click', async e => {
   else if (a === 'sair') sair();
   else if (a === 'modo') { S.modo = modo() === 'campo' ? 'gestao' : 'campo'; if (S.modo === 'campo' && W) fTab = 'nova'; save(); render(); scrollTo(0, 0); }
   else if (a === 'eqNova') eqNova();
+  else if (a === 'fzEd') fzEd(v);
+  else if (a === 'fzSalva') fzSalva(v, b);
   else if (a === 'eqCriar') eqCriar(b);
   else if (a === 'eqCodigo') eqCodigo(v, b);
   else if (a === 'eqAtivo') eqAtivo(v, b.dataset.ativo === '1', b);
