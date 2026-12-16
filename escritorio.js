@@ -329,6 +329,7 @@
         ? '<div class="alt-box">✏ <b>Alteração aprovada por ' + E(lib.aprovador) + '</b> · ' + E(lib.motivo) + '<br><small>Liberada para você em ' + App.horaCurta(lib.em) + '. Troque o que precisar (GTV, NF, destino…) e envie de novo. Tudo fica no histórico.</small></div>' +
           (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR A ALTERAÇÃO PELO WHATSAPP</button>' +
+          '<button class="btn-e" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'email\')">✉ Enviar a alteração por e-mail</button>' +
           '<button class="btn-e btn-e-verde" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'app\')">📲 Só liberar a alteração no app</button>' +
           '<button class="link" onclick="Esc.encerrarAlteracao(\'' + p.id + '\')">Encerrar a alteração sem reenviar</button>'
         : p.status === 'enviado'
@@ -341,12 +342,14 @@
               (sol.solicitante === usuario() ? '<button class="link" onclick="Esc.desistir(\'' + p.id + '\')">Desistir do pedido de alteração</button>' : '')
             : (sol && sol.status === 'recusada' && sol.solicitante === usuario() ? '<div class="alerta">✖ Seu pedido de alteração foi recusado por <b>' + E(sol.decididoPor) + '</b>' + (sol.resposta ? ': “' + E(sol.resposta) + '”' : '') + '</div>' : '') +
               '<button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>' +
+              '<button class="btn-e" onclick="Esc.disparar(\'' + p.id + '\',\'email\')">✉ Reenviar por e-mail</button>' +
               (ehAprovador()
                 ? '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Alterar este pedido <small>(você é aprovador: libera na hora)</small></button>'
                 : '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Pedir para alterar este pedido <small>(o Gustavo ou o Izael aprovam pelo app)</small></button>'))
         : p.status === 'cancelado' ? '<div class="alerta">Pedido cancelado.</div>'
           : (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR PELO WHATSAPP</button>' +
+          '<button class="btn-e" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'email\')">✉ Enviar por e-mail</button>' +
           '<button class="btn-e btn-e-verde" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'app\')">📲 Só liberar no app</button>') +
       (Regras.podeCancelar(p, 'escritorio') ? '<button class="link link-verm" onclick="Esc.cancelar(\'' + p.id + '\')">Cancelar pedido</button>' : '') +
       '<h3 style="margin-top:18px">Histórico</h3><ul class="hist">' + p.historico.slice().reverse().map(h => '<li><b>' + E(h.usuario) + '</b> ' + E(h.acao) + '<small>' + App.horaCurta(h.em) + '</small></li>').join('') + '</ul>' +
@@ -547,12 +550,21 @@
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
     if (!reenvio && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge') {
       if (!await App.confirmar('A NF soma ' + somaNF + ' t e o pedido é de ' + p.toneladas + ' t. Enviar mesmo assim?', 'SIM, ENVIAR', 'NÃO, VOU CONFERIR')) return;
-    } else if (!reenvio && !ciente) {   // quem já confirmou "Estou ciente" não precisa confirmar de novo
+    } else if (!reenvio && !ciente && como !== 'email') {   // quem já confirmou "Estou ciente" não precisa confirmar de novo
       const f = App.fazenda(p.fazendaId);
       const txt = (como === 'app' ? (alteracao ? 'Liberar a ALTERAÇÃO no app da fazenda ' : 'Liberar no app da fazenda ') : (alteracao ? 'Enviar a ALTERAÇÃO pelo WhatsApp para a fazenda ' : 'Enviar pelo WhatsApp para a fazenda ')) + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.');
       if (!await App.confirmar(txt, como === 'app' ? 'SIM, LIBERAR' : 'SIM, ENVIAR', 'NÃO')) return;
     }
     if (Store.pedido(id).status === 'cancelado') { App.toast('Este pedido foi cancelado.', 'alerta'); App.render(); return; }
+    let emailPara = '';
+    if (como === 'email') {
+      const fz = App.fazenda(p.fazendaId) || {};
+      const ok = await janela('✉ ' + (alteracao ? 'Enviar a alteração' : reenvio ? 'Reenviar' : 'Enviar') + ' por e-mail · pedido #' + E(p.id),
+        '<p class="modal-txt" style="font-size:15px">' + E(fz.nome) + ' · ' + E(p.placa) + ' · ' + p.toneladas + ' t. ' + (p.ordemColeta ? 'O PDF e a ordem de coleta vão ser baixados' : 'O PDF vai ser baixado') + ' e o Outlook abre a mensagem pronta: é só anexar e enviar.' + (reenvio ? '' : '<br>Depois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.')) + '</p>' +
+        '<label>Para (e-mail)<input name="para" type="email" inputmode="email" required placeholder="nome@empresa.com.br"></label>',
+        '✉ ABRIR O E-MAIL', form => { const v = form.para.value.trim(); if (!Regras.emailValido(v)) return 'Digite um e-mail válido.'; emailPara = v; });
+      if (!ok) return;
+    }
     ocupado = true;
     try {
       const blob = await Pdf.juntarPdfs(p.nfs, p.gtvs);
@@ -564,6 +576,14 @@
         res = await Pdf.compartilhar(blob, nome, App.fazenda(p.fazendaId).whatsapp, nome.replace(/\.pdf$/, ''), extras);
         if (res === 'cancelado') { App.toast('Envio cancelado. Nada foi marcado.', 'alerta'); return; }
       }
+      if (como === 'email') {
+        [{ blob, nome }].concat(extras).forEach((a, i) => setTimeout(() => Pdf.baixar(a.blob, a.nome), i * 400));
+        const m = Regras.emailDocumentacao(Store.pedido(id), nome, new Date().getHours(), extras.length > 0);
+        const a = document.createElement('a');
+        a.href = 'mailto:' + encodeURIComponent(emailPara).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.assunto) + '&body=' + encodeURIComponent(m.corpo);
+        document.body.appendChild(a); a.click(); a.remove();
+        res = 'email';
+      }
       const q = Store.pedido(id);
       if (ciente) {
         (q.cienteDivergencias = q.cienteDivergencias || []).push({ por: usuario(), em: Store.agora(), itens: ciente });
@@ -573,14 +593,14 @@
       if (alteracao) {
         // Fecha a alteração: guarda quem pediu, quem aprovou, o motivo e o que mudou; o pedido volta a ficar travado.
         const lib = q.edicaoLiberada || {};
-        (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: como === 'app' ? 'liberada no app' : 'enviada pelo WhatsApp' }));
+        (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: como === 'app' ? 'liberada no app' : como === 'email' ? 'enviada por e-mail para ' + emailPara : 'enviada pelo WhatsApp' }));
         delete q.edicaoLiberada;
         q.reenviadoEm = Store.agora(); q.avisoLido = false;
         sufixo = ' a alteração (aprovada por ' + lib.aprovador + ')';
       } else if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
-      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + ' pelo WhatsApp') + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
+      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + (como === 'email' ? ' por e-mail para ' + emailPara : ' pelo WhatsApp')) + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
       Store.salvar(q);
-      App.toast(res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
+      App.toast(res === 'email' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e e-mail aberto no Outlook. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' e envie. Já está liberado no app da fazenda.' : res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
       App.render();
     } catch (e) { App.toast(e.message || 'Erro ao gerar o PDF.', 'erro'); }
     finally { ocupado = false; }

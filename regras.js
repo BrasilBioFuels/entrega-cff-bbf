@@ -128,6 +128,19 @@
     return p.emAtendimento ? 'documentos' : 'aguardando';
   }
 
+  // E-mail da documentação (pedido do gestor, 16/12/2026): o endereço é digitado a cada envio; abre no Outlook.
+  // Assunto "Atendimento da solicitação de GTV e nota fiscal nº <id> - Caminhão placa <arquivo>" (o arquivo começa pela placa; 16/12); saudação pela hora de quem envia.
+  function saudacao(hora) { return hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'; }
+  function emailDocumentacao(p, nomeArquivo, hora, comColeta) {
+    const doc = String(nomeArquivo || '').replace(/\.pdf$/i, '');
+    const dia = dataBR(p.criadoEm || p.data);
+    return {
+      assunto: 'Atendimento da solicitação de GTV e nota fiscal nº ' + p.id + ' - Caminhão placa ' + doc,
+      corpo: saudacao(hora) + ',\n\nSegue em anexo o envio da documentação ' + doc + (comColeta ? ' (com a ordem de coleta)' : '') +
+        ', referente à solicitação nº ' + p.id + (dia ? ', enviada dia ' + dia : '') + '.\n'
+    };
+  }
+  function emailValido(s) { return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(s || '').trim()); }
   function dataBR(iso) {
     if (!iso) return '';
     const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -364,6 +377,6 @@
   window.Regras = {
     resumoOperacao, duracaoCurta,
     MAX_CAIXAS, LOCAL_COLETA, mudancasPedido, tonAposCaixas, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
-    podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, linhasExcel, statusCalculado, placaValida
+    podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, saudacao, emailDocumentacao, emailValido, linhasExcel, statusCalculado, placaValida
   };
 })();
