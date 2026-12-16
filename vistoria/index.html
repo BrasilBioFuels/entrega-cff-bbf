@@ -476,61 +476,67 @@ async function baixar() {
 }
 
 // ---------- tela de login
-let LG = {passo: 'entrar', erro: '', cel: '', cod: ''};
+let LG = {passo: 'entrar', erro: '', uid: localStorage.getItem('vbbf_ultimo') || '', nomes: null};
 const fmtCel = s => { const d = String(s || '').replace(/\D/g, '').replace(/^55(?=\d{11}$)/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}` : s || ''; };
-const ERROS = {nao_confere: 'Celular ou senha não conferem.', celular_invalido: 'Celular inválido. Use DDD + número, ex.: (91) 9 8888-7777.', inativo: 'Acesso desativado. Fale com a gestão.',
-  codigo_invalido: 'Código inválido, vencido ou já usado. Peça um código novo à gestão.', senha_fraca: 'Senha fraca. Use 6 números que não sejam sequência nem repetidos (evite 123456, 111111).',
-  ja_configurado: 'O app já foi configurado. Entre com seu celular e senha, ou use "Primeiro acesso" com o código que a gestão mandou.', nome: 'Informe o nome.', rede: 'Sem conexão com o servidor. Verifique o sinal.', servidor: 'O servidor falhou. Tente de novo em instantes.'};
+const ERROS = {nao_confere: 'Senha não confere.', inativo: 'Acesso desativado. Fale com a gestão.',
+  senha_fraca: 'A senha precisa ter de 4 a 30 caracteres, sem espaço.', nome_existe: 'Já existe uma pessoa com esse nome.',
+  ja_configurado: 'O app já foi configurado. Escolha seu nome e digite a senha.', nome: 'Informe o nome.', rede: 'Sem conexão com o servidor. Verifique o sinal.', servidor: 'O servidor falhou. Tente de novo em instantes.'};
 function erroTxt(j) {
-  if (j.erro === 'bloqueado') return j.ate === 'infinity' ? 'Acesso bloqueado por muitas tentativas. Peça um código novo à gestão.' : 'Muitas tentativas. Tente de novo depois das ' + new Date(j.ate).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}) + '.';
+  if (j.erro === 'bloqueado') return j.ate === 'infinity' ? 'Acesso bloqueado por muitas tentativas. Fale com a gestão.' : 'Muitas tentativas. Tente de novo depois das ' + new Date(j.ate).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}) + '.';
   return (ERROS[j.erro] || 'Não deu certo (' + (j.erro || j.status) + ').') + (j.erro === 'nao_confere' && j.restantes ? ' Restam ' + j.restantes + ' tentativa(s).' : '');
+}
+async function carregaNomes() {
+  LG.nomes = 'carregando';
+  const j = await funcao('entrar', {acao: 'nomes'});
+  if (j.status === 200) { LG.nomes = {vazio: j.vazio, nomes: j.nomes}; try { localStorage.setItem('vbbf_nomes', JSON.stringify(LG.nomes)); } catch (e) {} if (j.vazio) LG.passo = 'primeiro'; }
+  else { try { LG.nomes = JSON.parse(localStorage.getItem('vbbf_nomes')) || 'erro'; } catch (e) { LG.nomes = 'erro'; } }
+  if (!A) renderLogin();
 }
 function renderLogin() {
   $('tabs').hidden = true; $('eu').hidden = true; $('net').hidden = true;
-  const P = LG.passo, cel = esc(LG.cel);
-  const campoCel = `<label class="l" for="lcel">Celular com DDD</label><input type="tel" id="lcel" inputmode="tel" autocomplete="tel" placeholder="(91) 9 8888-7777" value="${cel}" required>`;
-  const pin = (id, rot, ac) => `<label class="l" for="${id}">${rot}</label><input class="pin" type="password" id="${id}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="${ac}" required>`;
+  if (LG.nomes === null) carregaNomes();
+  const P = LG.passo, N = LG.nomes;
+  const senha = (id, rot, ac) => `<label class="l" for="${id}">${rot}</label><input class="pin" type="password" id="${id}" maxlength="30" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" required>`;
   let h = '';
-  if (P === 'entrar') h = `<h2 style="font-size:26px">Entrar</h2><form id="lgForm">${campoCel}${pin('lsen', 'Senha (6 números)', 'current-password')}
-    <button class="btn" style="width:100%;margin-top:16px" type="submit">Entrar</button></form>
-    <button class="btn alt" style="width:100%;margin-top:10px" data-a="lgPasso" data-v="codigo">Primeiro acesso ou código novo</button>`;
-  else if (P === 'codigo') h = `<h2 style="font-size:26px">Primeiro acesso</h2><p class="mut">Use o código de 6 números que a gestão mandou e crie sua senha.</p><form id="lgForm">${campoCel}
-    <label class="l" for="lcod">Código recebido</label><input class="pin" type="text" id="lcod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" value="${esc(LG.cod)}" required>
-    ${pin('lnova', 'Crie sua senha (6 números)', 'new-password')}${pin('lnova2', 'Repita a senha', 'new-password')}
-    <button class="btn" style="width:100%;margin-top:16px" type="submit">Criar senha e entrar</button></form>
-    <button class="btn alt" style="width:100%;margin-top:10px" data-a="lgPasso" data-v="entrar">Já tenho senha</button>`;
-  else if (P === 'primeiro') h = `<h2 style="font-size:26px">Configuração inicial</h2><p class="mut">Só na primeira vez, para cadastrar o usuário master. Depois disso o master cadastra a equipe pelo app.</p><form id="lgForm">
-    <label class="l" for="lnome">Seu nome</label><input type="text" id="lnome" autocomplete="name" required>${campoCel}
-    <button class="btn" style="width:100%;margin-top:16px" type="submit">Cadastrar master</button></form>
-    <button class="btn alt" style="width:100%;margin-top:10px" data-a="lgPasso" data-v="entrar">Voltar</button>`;
-  else if (P === 'mostraCodigo') h = `<h2 style="font-size:26px">Master cadastrado</h2><p>Seu código de primeiro acesso:</p><div class="codigo">${esc(LG.cod)}</div><p class="mut">Vale por 48 horas e uma vez só. Agora crie sua senha.</p>
-    <button class="btn" style="width:100%" data-a="lgPasso" data-v="codigo">Criar minha senha</button>`;
+  if (P === 'entrar') {
+    const lista = N && N.nomes ? N.nomes : null;
+    h = `<h2 style="font-size:26px">Entrar</h2>` + (!lista ? `<p class="mut">${N === 'erro' ? 'Não foi possível buscar a lista de nomes. Verifique o sinal.' : 'Buscando a lista de nomes…'}</p>${N === 'erro' ? '<button class="btn alt" style="width:100%" data-a="lgNomes">Tentar de novo</button>' : ''}`
+      : `<form id="lgForm"><label class="l" for="lnome">Seu nome</label><select class="f" id="lnome" required><option value="">Escolha seu nome…</option>${lista.map(p => `<option value="${esc(p.user_id)}" ${p.user_id === LG.uid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+      ${senha('lsen', 'Senha', 'current-password')}
+      <button class="btn" style="width:100%;margin-top:16px" type="submit">Entrar</button></form>
+      <p class="mut" style="margin:10px 0 0">Esqueceu a senha ou seu nome não aparece? Fale com a gestão.</p>`);
+  } else if (P === 'primeiro') h = `<h2 style="font-size:26px">Configuração inicial</h2><p class="mut">Só na primeira vez, para cadastrar o usuário master. Depois disso o master cadastra a equipe pelo app.</p><form id="lgForm">
+    <label class="l" for="lnovo">Seu nome</label><input type="text" id="lnovo" autocomplete="name" required>
+    ${senha('lnova', 'Sua senha (4 a 30 caracteres)', 'new-password')}${senha('lnova2', 'Repita a senha', 'new-password')}
+    <button class="btn" style="width:100%;margin-top:16px" type="submit">Cadastrar master e entrar</button></form>`;
   $('app').innerHTML = `<div class="login"><img class="logo" src="logo-bbf.png" alt="BBF"><div class="card">${h}<div id="lgErro" class="erro" role="alert">${esc(LG.erro)}</div></div>
-    ${P === 'entrar' ? '<p class="mut" style="text-align:center"><button class="btn alt sm" data-a="lgPasso" data-v="primeiro">Configuração inicial do app</button></p>' : ''}
     <p class="mut" style="text-align:center">Depois de entrar, o app funciona sem sinal. As visitas sobem sozinhas quando o celular pegar internet.</p></div>`;
 }
 async function enviaLogin() {
   const v = id => ($(id)?.value || '').trim();
-  LG.cel = v('lcel'); LG.erro = '';
+  LG.erro = '';
   const btn = document.querySelector('#lgForm [type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Aguarde…'; }
   const fim = msg => { LG.erro = msg; renderLogin(); };
-  if (!online()) return fim('Sem sinal. O primeiro login precisa de internet.');
-  let j;
+  if (!online()) return fim('Sem sinal. O login precisa de internet.');
+  let j, uid, senhaUsada;
   if (LG.passo === 'entrar') {
-    if (!/^\d{6}$/.test(v('lsen'))) return fim('A senha tem 6 números.');
-    j = await funcao('entrar', {celular: LG.cel, senha: v('lsen')});
-  } else if (LG.passo === 'codigo') {
-    LG.cod = v('lcod');
-    if (v('lnova') !== v('lnova2')) return fim('As duas senhas não são iguais.');
-    if (!/^\d{6}$/.test(v('lnova'))) return fim('A senha tem 6 números.');
-    j = await funcao('entrar', {celular: LG.cel, codigo: LG.cod, senhaNova: v('lnova')});
-  } else if (LG.passo === 'primeiro') {
-    j = await funcao('acessos', {acao: 'primeiro', nome: v('lnome'), celular: LG.cel});
-    if (j.status === 200) { LG = {passo: 'mostraCodigo', erro: '', cel: LG.cel, cod: j.codigo}; renderLogin(); return; }
-    return fim(erroTxt(j));
+    uid = v('lnome'); LG.uid = uid; senhaUsada = $('lsen').value;
+    if (!uid) return fim('Escolha seu nome.');
+    if (!senhaUsada) return fim('Digite a senha.');
+    j = await funcao('entrar', {user_id: uid, senha: senhaUsada});
+  } else {
+    senhaUsada = $('lnova').value;
+    if (!v('lnovo')) return fim('Informe seu nome.');
+    if (senhaUsada !== $('lnova2').value) return fim('As duas senhas não são iguais.');
+    if (!/^\S{4,30}$/.test(senhaUsada)) return fim(ERROS.senha_fraca);
+    const c = await funcao('acessos', {acao: 'primeiro', nome: v('lnovo'), senha: senhaUsada});
+    if (c.status !== 200) { if (c.erro === 'ja_configurado') { LG.passo = 'entrar'; LG.nomes = null; } return fim(erroTxt(c)); }
+    uid = c.user_id; LG.uid = uid;
+    j = await funcao('entrar', {user_id: uid, senha: senhaUsada});
   }
   if (j.status !== 200 || !j.access_token) return fim(erroTxt(j));
-  sessao(j); LG = {passo: 'entrar', erro: '', cel: '', cod: ''};
+  try { localStorage.setItem('vbbf_ultimo', uid); } catch (e) {}
+  sessao(j); LG = {passo: 'entrar', erro: '', uid, nomes: null};
   try { navigator.storage?.persist?.(); } catch (e) {}
   await abrirEstado(); render(); scrollTo(0, 0); sync(true);
 }
@@ -927,44 +933,31 @@ async function carregaEquipe() { EQV = 'carregando'; try { EQV = await rest('POS
 function equipeHTML(u) {
   if (EQV === null && online()) carregaEquipe();
   const l = Array.isArray(EQV) ? EQV : null;
-  const st = e => !e.ativo ? '<span class="tag bad">Desativado</span>' : e.ja_entrou && !e.codigo_expira ? '<span class="tag ok">Já entrou</span>' : e.codigo_expira && new Date(e.codigo_expira) > new Date() ? `<span class="tag warn">Código vale até ${new Date(e.codigo_expira).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})}</span>` : '<span class="tag">Código vencido</span>';
+  const st = e => !e.ativo ? '<span class="tag bad">Desativado</span>' : e.senha_em ? `<span class="tag ok">Senha definida em ${new Date(e.senha_em).toLocaleDateString('pt-BR')}</span>` : '<span class="tag warn">Sem senha</span>';
   return `<div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Equipe</h2><button class="btn sm" data-a="eqNova">+ Pessoa</button></div>
   <div class="card">${!l ? `<p class="mut">${EQV === 'erro' || !online() ? 'A lista de acessos precisa de sinal. <button class="btn alt sm" data-a="eqRecarrega">Tentar de novo</button>' : 'Carregando…'}</p>` + EQ.map(e => `<div class="row q"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div>`).join('')
-    : l.map(e => `<div class="q"><div class="row"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div><div class="row" style="margin-top:6px"><span class="mut grow">${esc(fmtCel(e.celular))}</span>${st(e)}</div>
-      <div class="row" style="margin-top:8px">${e.ativo && (e.papel !== 'master' || u.papel === 'master') ? `<button class="btn alt sm" data-a="eqCodigo" data-v="${e.user_id}">Novo código</button>` : ''}${u.papel === 'master' && e.user_id !== A.user ? `<button class="btn alt sm" data-a="eqAtivo" data-v="${e.user_id}" data-ativo="${e.ativo ? 0 : 1}">${e.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}</div></div>`).join('')}</div>`;
+    : l.map(e => `<div class="q"><div class="row"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div><div class="row" style="margin-top:6px"><span class="grow"></span>${st(e)}</div>
+      <div class="row" style="margin-top:8px">${u.papel === 'master' && e.user_id !== A.user ? `<button class="btn alt sm" data-a="eqAtivo" data-v="${e.user_id}" data-ativo="${e.ativo ? 0 : 1}">${e.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}</div></div>`).join('')}</div>`;
 }
+const campoSenha = (id, rot) => `<label class="l" for="${id}">${rot}</label><input type="text" id="${id}" maxlength="30" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`;
 function eqNova() {
-  $('dlgIn').innerHTML = `<h2 style="font-size:22px">Nova pessoa na equipe</h2><p class="mut">A pessoa recebe um código de 6 números para o primeiro acesso, válido por 48 horas.</p>
+  $('dlgIn').innerHTML = `<h2 style="font-size:22px">Nova pessoa na equipe</h2><p class="mut">O nome aparece na lista da tela de entrada. A senha não pode ser trocada depois: confira antes de salvar.</p>
   <label class="l" for="eqNome">Nome</label><input type="text" id="eqNome" autocomplete="off">
-  <label class="l" for="eqCel">Celular com DDD (o mesmo do WhatsApp)</label><input type="tel" id="eqCel" inputmode="tel" placeholder="(91) 9 8888-7777">
   <label class="l" for="eqPap">Papel</label><select class="f" id="eqPap"><option value="fiscal">Fiscal (faz as vistorias)</option><option value="gestao">Gestão (vê tudo, planeja a agenda)</option>${me().papel === 'master' ? '<option value="master">Usuário master</option>' : ''}</select>
+  ${campoSenha('eqSen', 'Senha (4 a 30 caracteres, sem espaço)')}
   <div id="eqErro" class="erro" role="alert"></div>
-  <div class="row" style="margin-top:16px"><button class="btn grow" data-a="eqCriar">Cadastrar e gerar código</button><button class="btn alt" data-a="fecha">Cancelar</button></div>`;
+  <div class="row" style="margin-top:16px"><button class="btn grow" data-a="eqCriar">Cadastrar</button><button class="btn alt" data-a="fecha">Cancelar</button></div>`;
   $('dlg').classList.remove('wide'); $('dlg').showModal();
 }
-const linkApp = () => location.href.split(/[?#]/)[0].replace(/index\.html$/, '');
-function mostraCodigo(nome, cel, cod, exp) {
-  const msg = `Olá, ${nome.split(' ')[0]}. Seu acesso ao app de vistoria da BBF está pronto.\n\n1. Abra: ${linkApp()}\n2. Toque em "Primeiro acesso ou código novo"\n3. Informe seu celular, o código ${cod} e crie uma senha de 6 números.\n\nO código vale até ${new Date(exp).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})} e só pode ser usado uma vez. No Android, depois de entrar, use "Adicionar à tela inicial" no menu do navegador.`;
-  const tel = String(cel || '').replace(/\D/g, '');
-  $('dlgIn').innerHTML = `<h2 style="font-size:22px">Código de ${esc(nome)}</h2><div class="codigo">${esc(cod)}</div>
-  <p class="mut">Vale até ${new Date(exp).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})}, uma vez só. Este código não aparece de novo: mande agora para a pessoa.</p>
-  <div class="row"><a class="btn wa grow" href="https://wa.me/${tel.length <= 11 ? '55' + tel : tel}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Mandar por WhatsApp</a><button class="btn alt" data-a="fecha">Fechar</button></div>`;
-}
 async function eqCriar(b) {
-  const nome = $('eqNome').value.trim(), cel = $('eqCel').value, papel = $('eqPap').value; const E = $('eqErro');
+  const nome = $('eqNome').value.trim(), papel = $('eqPap').value, senha = $('eqSen').value.trim(); const E = $('eqErro');
   if (!nome) { E.textContent = 'Informe o nome.'; return; }
+  if (!/^\S{4,30}$/.test(senha)) { E.textContent = ERROS.senha_fraca; return; }
   b.disabled = true; b.textContent = 'Cadastrando…';
-  const j = await funcao('acessos', {acao: 'criar', nome, celular: cel, papel}, true);
-  b.disabled = false; b.textContent = 'Cadastrar e gerar código';
-  if (j.status !== 200) { E.textContent = j.erro === 'celular_existe' ? 'Este celular já está cadastrado para ' + j.nome + '.' : j.erro === 'so_gestao' ? 'Só a gestão cadastra pessoas.' : erroTxt(j); return; }
-  mostraCodigo(nome, cel, j.codigo, j.expira_em); EQV = null; sync();
-}
-async function eqCodigo(id, b) {
-  const e = (Array.isArray(EQV) ? EQV : []).find(x => x.user_id === id); if (!e) return;
-  if (!confirm('Gerar um código novo para ' + e.nome + '? A senha atual deixa de valer e a pessoa cria outra.')) return;
-  b.disabled = true; const j = await funcao('acessos', {acao: 'novo_codigo', user_id: id}, true); b.disabled = false;
-  if (j.status !== 200) { toast(erroTxt(j)); return; }
-  mostraCodigo(e.nome, e.celular, j.codigo, j.expira_em); $('dlg').classList.remove('wide'); if (!$('dlg').open) $('dlg').showModal(); EQV = null;
+  const j = await funcao('acessos', {acao: 'criar', nome, papel, senha}, true);
+  b.disabled = false; b.textContent = 'Cadastrar';
+  if (j.status !== 200) { E.textContent = j.erro === 'so_gestao' ? 'Só a gestão cadastra pessoas.' : erroTxt(j); return; }
+  $('dlg').close(); toast(nome + ' cadastrado(a). Já aparece na tela de entrada.'); EQV = null; render(); sync();
 }
 async function eqAtivo(id, ativar, b) {
   const e = (Array.isArray(EQV) ? EQV : []).find(x => x.user_id === id); if (!e) return;
@@ -1283,14 +1276,13 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'ftab') { fTab = v; render(); }
-  else if (a === 'lgPasso') { LG.passo = v; LG.erro = ''; const c = $('lcel'); if (c) LG.cel = c.value; renderLogin(); }
+  else if (a === 'lgNomes') { LG.nomes = null; renderLogin(); }
   else if (a === 'sair') sair();
   else if (a === 'modo') { S.modo = modo() === 'campo' ? 'gestao' : 'campo'; if (S.modo === 'campo' && W) fTab = 'nova'; save(); render(); scrollTo(0, 0); }
   else if (a === 'eqNova') eqNova();
   else if (a === 'fzEd') fzEd(v);
   else if (a === 'fzSalva') fzSalva(v, b);
   else if (a === 'eqCriar') eqCriar(b);
-  else if (a === 'eqCodigo') eqCodigo(v, b);
   else if (a === 'eqAtivo') eqAtivo(v, b.dataset.ativo === '1', b);
   else if (a === 'eqRecarrega') { EQV = null; render(); }
   else if (a === 'gtab') { gTab = v; render(); }
@@ -1408,7 +1400,7 @@ function concluir() {
   toast(online() ? 'Visita concluída. Enviando…' : 'Visita guardada no aparelho. Sobe quando tiver sinal.');
   sync();
 }
-$('net').addEventListener('click', () => { if (S?.sessaoVencida && online()) { LG.cel = ''; sair(); toast('Entre de novo. Nada do que está na fila se perde.'); } else sync(true); });
+$('net').addEventListener('click', () => { if (S?.sessaoVencida && online()) { sair(); toast('Entre de novo. Nada do que está na fila se perde.'); } else sync(true); });
 document.addEventListener('submit', e => { if (e.target.id === 'lgForm') { e.preventDefault(); enviaLogin(); } });
 
 async function start() {
