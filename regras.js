@@ -141,6 +141,41 @@
     };
   }
   function emailValido(s) { return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(s || '').trim()); }
+  // Mensagem pronta (.eml) com os anexos dentro (16/12/2026): o link mailto não leva anexo, então o app baixa um
+  // arquivo .eml com "X-Unsent: 1" — o Outlook abre como e-mail NOVO, com Para, assunto, texto e o PDF já anexado.
+  function b64Texto(s) { return btoa(unescape(encodeURIComponent(String(s)))); }
+  function quebrar76(b64) { return String(b64).replace(/(.{76})(?=.)/g, '$1\r\n'); }
+  function cabUtf8(s) {   // cabeçalho com acento: partes de até 30 letras (cada parte codificada fica abaixo de 75 caracteres)
+    if (/^[\x20-\x7e]*$/.test(s)) return s;
+    const partes = Array.from(String(s)).reduce((a, c, i) => { if (i % 30 === 0) a.push(''); a[a.length - 1] += c; return a; }, []);
+    return partes.map(p => '=?UTF-8?B?' + b64Texto(p) + '?=').join('\r\n ');
+  }
+  function montarEml(o) {
+    const fronteira = '----=_BBF_' + (o.fronteira || Date.now().toString(36));
+    const linhas = [
+      'X-Unsent: 1',
+      'To: ' + o.para,
+      'Subject: ' + cabUtf8(o.assunto),
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary="' + fronteira + '"',
+      '',
+      '--' + fronteira,
+      'Content-Type: text/plain; charset="utf-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      quebrar76(b64Texto(String(o.corpo).replace(/\r?\n/g, '\r\n')))
+    ];
+    (o.anexos || []).forEach(a => {
+      const nome = cabUtf8(a.nome).replace(/"/g, '');
+      linhas.push('--' + fronteira,
+        'Content-Type: ' + (a.tipo || 'application/octet-stream') + '; name="' + nome + '"',
+        'Content-Transfer-Encoding: base64',
+        'Content-Disposition: attachment; filename="' + nome + '"',
+        '', quebrar76(a.base64));
+    });
+    linhas.push('--' + fronteira + '--', '');
+    return linhas.join('\r\n');
+  }
   function dataBR(iso) {
     if (!iso) return '';
     const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -377,6 +412,6 @@
   window.Regras = {
     resumoOperacao, duracaoCurta,
     MAX_CAIXAS, LOCAL_COLETA, mudancasPedido, tonAposCaixas, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
-    podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, saudacao, emailDocumentacao, emailValido, linhasExcel, statusCalculado, placaValida
+    podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, saudacao, emailDocumentacao, emailValido, montarEml, linhasExcel, statusCalculado, placaValida
   };
 })();

@@ -560,7 +560,7 @@
     if (como === 'email') {
       const fz = App.fazenda(p.fazendaId) || {};
       const ok = await janela('✉ ' + (alteracao ? 'Enviar a alteração' : reenvio ? 'Reenviar' : 'Enviar') + ' por e-mail · pedido #' + E(p.id),
-        '<p class="modal-txt" style="font-size:15px">' + E(fz.nome) + ' · ' + E(p.placa) + ' · ' + p.toneladas + ' t. ' + (p.ordemColeta ? 'O PDF e a ordem de coleta vão ser baixados' : 'O PDF vai ser baixado') + ' e o Outlook abre a mensagem pronta: é só anexar e enviar.' + (reenvio ? '' : '<br>Depois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.')) + '</p>' +
+        '<p class="modal-txt" style="font-size:15px">' + E(fz.nome) + ' · ' + E(p.placa) + ' · ' + p.toneladas + ' t. ' + (p.ordemColeta ? 'O app baixa o e-mail pronto, com o PDF e a ordem de coleta anexados' : 'O app baixa o e-mail pronto, com o PDF anexado') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar.' + (reenvio ? '' : '<br>Depois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.')) + '</p>' +
         '<label>Para (e-mail)<input name="para" type="email" inputmode="email" required placeholder="nome@empresa.com.br"></label>',
         '✉ ABRIR O E-MAIL', form => { const v = form.para.value.trim(); if (!Regras.emailValido(v)) return 'Digite um e-mail válido.'; emailPara = v; });
       if (!ok) return;
@@ -577,11 +577,12 @@
         if (res === 'cancelado') { App.toast('Envio cancelado. Nada foi marcado.', 'alerta'); return; }
       }
       if (como === 'email') {
-        [{ blob, nome }].concat(extras).forEach((a, i) => setTimeout(() => Pdf.baixar(a.blob, a.nome), i * 400));
         const m = Regras.emailDocumentacao(Store.pedido(id), nome, new Date().getHours(), extras.length > 0);
-        const a = document.createElement('a');
-        a.href = 'mailto:' + encodeURIComponent(emailPara).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.assunto) + '&body=' + encodeURIComponent(m.corpo);
-        document.body.appendChild(a); a.click(); a.remove();
+        const b64 = async bl => { const u = new Uint8Array(await bl.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+        const anexos = [];
+        for (const x of [{ blob, nome }].concat(extras)) anexos.push({ nome: x.nome, tipo: x.blob.type || 'application/pdf', base64: await b64(x.blob) });
+        const eml = Regras.montarEml({ para: emailPara, assunto: m.assunto, corpo: m.corpo, anexos });
+        Pdf.baixar(new Blob([eml], { type: 'message/rfc822' }), 'E-mail - ' + nome.replace(/\.pdf$/i, '') + '.eml');
         res = 'email';
       }
       const q = Store.pedido(id);
@@ -600,7 +601,7 @@
       } else if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
       q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + (como === 'email' ? ' por e-mail para ' + emailPara : ' pelo WhatsApp')) + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
       Store.salvar(q);
-      App.toast(res === 'email' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e e-mail aberto no Outlook. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' e envie. Já está liberado no app da fazenda.' : res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
+      App.toast(res === 'email' ? '✔ E-mail pronto baixado' + (extras.length ? ' (PDF e ordem de coleta anexados)' : ' (PDF anexado)') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar. Já está liberado no app da fazenda.' : res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
       App.render();
     } catch (e) { App.toast(e.message || 'Erro ao gerar o PDF.', 'erro'); }
     finally { ocupado = false; }
