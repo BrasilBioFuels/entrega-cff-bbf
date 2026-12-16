@@ -502,7 +502,7 @@ function renderLogin() {
     const lista = N && N.nomes ? N.nomes : null;
     h = `<h2 style="font-size:26px">Entrar</h2>` + (!lista ? `<p class="mut">${N === 'erro' ? 'Não foi possível buscar a lista de nomes. Verifique o sinal.' : 'Buscando a lista de nomes…'}</p>${N === 'erro' ? '<button class="btn alt" style="width:100%" data-a="lgNomes">Tentar de novo</button>' : ''}`
       : `<form id="lgForm"><label class="l" for="lnome">Seu nome</label><select class="f" id="lnome" required><option value="">Escolha seu nome…</option>${lista.map(p => `<option value="${esc(p.user_id)}" ${p.user_id === LG.uid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
-      ${senha('lsen', 'Senha', 'current-password')}
+      ${(() => { const sel = lista.find(p => p.user_id === LG.uid); return sel && sel.nova ? `<p class="mut" style="margin:10px 0 0"><b>Primeiro acesso.</b> Digite a senha que a gestão passou para você. Ela fica gravada e não muda.</p>${senha('lsen', 'Senha', 'new-password')}${senha('lsen2', 'Repita a senha', 'new-password')}` : senha('lsen', 'Senha', 'current-password'); })()}
       <button class="btn" style="width:100%;margin-top:16px" type="submit">Entrar</button></form>
       <p class="mut" style="margin:10px 0 0">Esqueceu a senha ou seu nome não aparece? Fale com a gestão.</p>`);
   } else if (P === 'primeiro') h = `<h2 style="font-size:26px">Configuração inicial</h2><p class="mut">Só na primeira vez, para cadastrar o usuário master. Depois disso o master cadastra a equipe pelo app.</p><form id="lgForm">
@@ -523,6 +523,8 @@ async function enviaLogin() {
     uid = v('lnome'); LG.uid = uid; senhaUsada = $('lsen').value;
     if (!uid) return fim('Escolha seu nome.');
     if (!senhaUsada) return fim('Digite a senha.');
+    if ($('lsen2') && $('lsen2').value !== senhaUsada) return fim('As duas senhas não são iguais. Confira e digite de novo.');
+    if ($('lsen2') && !/^\S{4,30}$/.test(senhaUsada)) return fim(ERROS.senha_fraca);
     j = await funcao('entrar', {user_id: uid, senha: senhaUsada});
   } else {
     senhaUsada = $('lnova').value;
@@ -535,7 +537,7 @@ async function enviaLogin() {
     j = await funcao('entrar', {user_id: uid, senha: senhaUsada});
   }
   if (j.status !== 200 || !j.access_token) return fim(erroTxt(j));
-  try { localStorage.setItem('vbbf_ultimo', uid); } catch (e) {}
+  try { localStorage.setItem('vbbf_ultimo', uid); localStorage.removeItem('vbbf_nomes'); } catch (e) {}
   sessao(j); LG = {passo: 'entrar', erro: '', uid, nomes: null};
   try { navigator.storage?.persist?.(); } catch (e) {}
   await abrirEstado(); render(); scrollTo(0, 0); sync(true);
@@ -933,7 +935,7 @@ async function carregaEquipe() { EQV = 'carregando'; try { EQV = await rest('POS
 function equipeHTML(u) {
   if (EQV === null && online()) carregaEquipe();
   const l = Array.isArray(EQV) ? EQV : null;
-  const st = e => !e.ativo ? '<span class="tag bad">Desativado</span>' : e.senha_em ? `<span class="tag ok">Senha definida em ${new Date(e.senha_em).toLocaleDateString('pt-BR')}</span>` : '<span class="tag warn">Sem senha</span>';
+  const st = e => !e.ativo ? '<span class="tag bad">Desativado</span>' : e.senha_em ? `<span class="tag ok">Senha gravada em ${new Date(e.senha_em).toLocaleDateString('pt-BR')}</span>` : '<span class="tag warn">Ainda não entrou</span>';
   return `<div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Equipe</h2><button class="btn sm" data-a="eqNova">+ Pessoa</button></div>
   <div class="card">${!l ? `<p class="mut">${EQV === 'erro' || !online() ? 'A lista de acessos precisa de sinal. <button class="btn alt sm" data-a="eqRecarrega">Tentar de novo</button>' : 'Carregando…'}</p>` + EQ.map(e => `<div class="row q"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div>`).join('')
     : l.map(e => `<div class="q"><div class="row"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div><div class="row" style="margin-top:6px"><span class="grow"></span>${st(e)}</div>
@@ -1365,6 +1367,7 @@ document.addEventListener('input', e => {
   if (a === 'parecer' || a === 'nome') refreshFim();
 });
 document.addEventListener('change', async e => {
+  if (e.target.id === 'lnome' && !A) { LG.uid = e.target.value; LG.erro = ''; renderLogin(); return; }
   const el = e.target; const a = el.dataset.a;
   if (el.id === 'vf') { filt.fis = el.value; render(); return; }
   const RF = {rde: 'de', rate: 'ate', rfi: 'fis', rfz: 'faz', rtp: 'tipo'};
