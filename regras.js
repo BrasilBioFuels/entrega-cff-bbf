@@ -293,8 +293,14 @@
   function podeAlterar(p, usuario) {
     if (!p || p.status === 'cancelado') return false;
     if (p.status !== 'enviado') return true;
-    return !!(p.edicaoLiberada && p.edicaoLiberada.solicitante === usuario);
+    return !!(p.edicaoLiberada && p.edicaoLiberada.solicitante === usuario && !ehCancelamento(p.edicaoLiberada));
   }
+  // Cancelar pedido já atendido (16/12/2026): pede-se pelo mesmo caminho da alteração, com este motivo.
+  // Aprovado pelo Gustavo ou pelo Izael, só quem pediu cancela; a liberação não abre edição.
+  // Cancelado, o pedido sai do Excel e a NF/GTV volta a ficar livre (nfUsadaEm/linhasExcel ignoram cancelado).
+  const MOTIVO_CANCELAR = 'Cancelar o pedido (já atendido)';
+  const ehCancelamento = lib => !!lib && String(lib.motivo || '').indexOf(MOTIVO_CANCELAR) === 0;
+  const liberadoParaCancelar = (p, usuario) => !!(p && p.status === 'enviado' && p.edicaoLiberada && p.edicaoLiberada.solicitante === usuario && ehCancelamento(p.edicaoLiberada));
 
   // Pedido de alteração aguardando o Gustavo ou o Izael (aprovação pelo app, 06/12/2026).
   const solicitacaoPendente = p => !!(p && p.status === 'enviado' && p.solicitacaoAlteracao && p.solicitacaoAlteracao.status === 'pendente');
@@ -411,7 +417,7 @@
 
   window.Regras = {
     resumoOperacao, duracaoCurta,
-    MAX_CAIXAS, LOCAL_COLETA, mudancasPedido, tonAposCaixas, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
+    MAX_CAIXAS, LOCAL_COLETA, mudancasPedido, tonAposCaixas, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, MOTIVO_CANCELAR, ehCancelamento, liberadoParaCancelar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, saudacao, emailDocumentacao, emailValido, montarEml, linhasExcel, statusCalculado, placaValida
   };
 })();

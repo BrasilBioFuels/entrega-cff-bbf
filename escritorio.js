@@ -145,7 +145,7 @@
       (p.atendimentoDireto ? '<div class="tk-direto">⚡ atendimento direto</div>' : '') +
       (p.status === 'documentos' || p.status === 'pronto' ? '<div class="tk-docs">' + ok('NF', p.nfs.length) + ' · ' + ok('GTV', p.gtvs.length) + ' · ' + ok('placa', Regras.placaValida(p.placa)) + '</div>' : '') +
       (p.status === 'enviado' ? '<div class="tk-nf">NF ' + E(p.nfs.map(n => n.numero).filter(Boolean).join(', ') || '—') + '</div><div class="tk-docs">enviado ' + App.horaCurta(p.enviadoEm) + (p.alteracoes && p.alteracoes.length ? ' · alterado ' + p.alteracoes.length + 'x' : '') + '</div>' : '') +
-      (p.status === 'enviado' && p.edicaoLiberada ? '<div class="tk-alt">✏ em alteração (' + E(p.edicaoLiberada.solicitante) + ')</div>' : '') +
+      (p.status === 'enviado' && p.edicaoLiberada ? '<div class="tk-alt">' + (Regras.ehCancelamento(p.edicaoLiberada) ? '✖ cancelamento aprovado' : '✏ em alteração') + ' (' + E(p.edicaoLiberada.solicitante) + ')</div>' : '') +
       (Regras.solicitacaoPendente(p) ? '<div class="tk-alt">⏳ alteração aguardando aprovação (' + E(p.solicitacaoAlteracao.solicitante) + ')</div>' : '') +
       (p.pendenteSinal ? '<div class="tk-docs">📶 aguardando sinal da fazenda</div>' : '') + '</button>';
   }
@@ -325,7 +325,11 @@
       (p.nfs.length + p.gtvs.length ? '<button class="btn-e" onclick="Esc.previa(\'' + p.id + '\')">👁 Ver o PDF único</button>' : '') +
       '<label class="chk-coleta' + (p.ordemColeta ? ' on' : '') + '"><input type="checkbox"' + (p.ordemColeta ? ' checked' : '') + dis + ' onchange="Esc.setColeta(\'' + p.id + '\',this.checked)"><span>📋 Enviar também a <b>ordem de coleta</b> (imagem, uma linha por caixa)</span></label>' +
       (p.ordemColeta ? '<button class="btn-e" onclick="Esc.verColeta(\'' + p.id + '\')">👁 Ver a ordem de coleta</button>' : '') +
-      (p.status === 'enviado' && minha
+      (Regras.liberadoParaCancelar(p, usuario())
+        ? '<div class="alt-box alt-canc">✖ <b>Cancelamento aprovado por ' + E(lib.aprovador) + '</b> · ' + E(lib.motivo) + '<br><small>Ao cancelar, o pedido sai do Excel, a NF e a GTV ficam livres para outro pedido e a fazenda passa a ver CANCELADO. Tudo fica no histórico.</small></div>' +
+          '<button class="btn-e btn-e-verm btn-e-g" onclick="Esc.cancelarAtendido(\'' + p.id + '\')">✖ CANCELAR ESTE PEDIDO</button>' +
+          '<button class="link" onclick="Esc.encerrarAlteracao(\'' + p.id + '\')">Desistir do cancelamento</button>'
+        : p.status === 'enviado' && minha
         ? '<div class="alt-box">✏ <b>Alteração aprovada por ' + E(lib.aprovador) + '</b> · ' + E(lib.motivo) + '<br><small>Liberada para você em ' + App.horaCurta(lib.em) + '. Troque o que precisar (GTV, NF, destino…) e envie de novo. Tudo fica no histórico.</small></div>' +
           (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR A ALTERAÇÃO PELO WHATSAPP</button>' +
@@ -344,8 +348,8 @@
               '<button class="btn-e btn-e-amarelo" onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 Reenviar pelo WhatsApp</button>' +
               '<button class="btn-e" onclick="Esc.disparar(\'' + p.id + '\',\'email\')">✉ Reenviar por e-mail</button>' +
               (ehAprovador()
-                ? '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Alterar este pedido <small>(você é aprovador: libera na hora)</small></button>'
-                : '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Pedir para alterar este pedido <small>(o Gustavo ou o Izael aprovam pelo app)</small></button>'))
+                ? '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Alterar ou cancelar este pedido <small>(você é aprovador: libera na hora)</small></button>'
+                : '<button class="btn-e" onclick="Esc.solicitarAlteracao(\'' + p.id + '\')">✏ Pedir para alterar ou cancelar este pedido <small>(o Gustavo ou o Izael aprovam pelo app)</small></button>'))
         : p.status === 'cancelado' ? '<div class="alerta">Pedido cancelado.</div>'
           : (!pe.ok ? '<div class="falta">Para enviar falta: <b>' + pe.falta.join(', ') + '</b></div>' : '') +
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR PELO WHATSAPP</button>' +
@@ -610,7 +614,7 @@
   // Sem senha: quem é do escritório PEDE (motivo + explicação); o Gustavo ou o Izael aprovam/recusam
   // pelo próprio login. Pedido, decisão e histórico são gravados pelo servidor (função no Supabase).
   // Aprovador que quer alterar: liberação direta, registrada do mesmo jeito.
-  const MOTIVOS = ['GTV vencida (nova GTV)', 'Carga mudou de indústria (nova NF)', 'Outro motivo'];
+  const MOTIVOS = ['GTV vencida (nova GTV)', 'Carga mudou de indústria (nova NF)', Regras.MOTIVO_CANCELAR, 'Outro motivo'];
   // Janela com formulário; enviar(valores) faz o trabalho e devolve a mensagem de erro (ou nada se deu certo).
   function janela(titulo, corpo, botao, enviar) {
     return new Promise(ok => {
@@ -639,7 +643,8 @@
     if (p.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + p.edicaoLiberada.solicitante + '.', 'alerta'); return; }
     const aprov = ehAprovador();
     const f = App.fazenda(p.fazendaId) || {};
-    const ok = await janela('✏ ' + (aprov ? 'Alterar' : 'Pedir para alterar') + ' o pedido #' + E(p.id),
+    let motivo = '';
+    const ok = await janela('✏ ' + (aprov ? 'Alterar ou cancelar' : 'Pedir para alterar ou cancelar') + ' o pedido #' + E(p.id),
       '<p class="modal-txt" style="font-size:15px">' + E(f.nome) + ' · ' + destinoNome(p.destino) + ' · ' + E(p.placa) + '. ' +
         (aprov ? 'Você é aprovador: a alteração é liberada na hora e fica registrada.' : 'O <b>Gustavo</b> e o <b>Izael</b> recebem o pedido no app. Quando um deles aprovar, você consegue alterar.') + '</p>' +
       '<label>Motivo<select name="motivo">' + MOTIVOS.map(x => '<option>' + E(x) + '</option>').join('') + '</select></label>' +
@@ -648,10 +653,13 @@
       async form => {
         const expl = form.expl.value.trim();
         if (!aprov && !expl) return 'Escreva a explicação para quem vai aprovar.';
-        await Nuvem.solicitarAlteracao(p.id, form.motivo.value, expl);
+        motivo = form.motivo.value;
+        await Nuvem.solicitarAlteracao(p.id, motivo, expl);
       });
     if (!ok) return;
-    App.toast(aprov ? '✔ Alteração liberada. Agora você pode trocar GTV, NF e os dados do caminhão.' : '✔ Pedido enviado. Você será avisado aqui quando o Gustavo ou o Izael decidirem.', 'ok');
+    const canc = motivo === Regras.MOTIVO_CANCELAR;
+    if (aprov && canc) { await aposServidor(); return cancelarAtendido(id); }   // aprovador: cancela na hora (com confirmação)
+    App.toast(aprov ? '✔ Alteração liberada. Agora você pode trocar GTV, NF e os dados do caminhão.' : (canc ? '✔ Pedido de cancelamento enviado. ' : '✔ Pedido enviado. ') + 'Você será avisado aqui quando o Gustavo ou o Izael decidirem.', 'ok');
     await aposServidor();
   }
   async function decidir(id, aprovar) {
@@ -668,7 +676,7 @@
         await Nuvem.decidirAlteracao(p.id, aprovar, r);
       });
     if (!ok) return;
-    App.toast(aprovar ? '✔ Aprovada. ' + s.solicitante + ' já pode alterar o pedido.' : 'Recusada. ' + s.solicitante + ' vai ver o motivo.', 'ok');
+    App.toast(aprovar ? '✔ Aprovada. ' + s.solicitante + (s.motivo === Regras.MOTIVO_CANCELAR ? ' já pode cancelar o pedido.' : ' já pode alterar o pedido.') : 'Recusada. ' + s.solicitante + ' vai ver o motivo.', 'ok');
     await aposServidor();
   }
   async function desistir(id) {
@@ -690,7 +698,7 @@
         if (s.status === 'pendente' && ehAprovador() && s.solicitante !== usuario())
           App.toast('🔔 ' + s.solicitante + ' pediu para alterar o pedido #' + id + ': ' + s.motivo + '. Veja em "Aprovações".', 'alerta');
         else if (vistos[k] === 'pendente' && s.solicitante === usuario() && (s.status === 'aprovada' || s.status === 'recusada'))
-          App.toast(s.status === 'aprovada' ? '✔ ' + s.decididoPor + ' aprovou a sua alteração do pedido #' + id + '. Já pode alterar.' : '✖ ' + s.decididoPor + ' recusou a sua alteração do pedido #' + id + (s.resposta ? ': ' + s.resposta : '') + '.', s.status === 'aprovada' ? 'ok' : 'erro');
+          App.toast(s.status === 'aprovada' ? '✔ ' + s.decididoPor + (s.motivo === Regras.MOTIVO_CANCELAR ? ' aprovou o cancelamento do pedido #' + id + '. Já pode cancelar.' : ' aprovou a sua alteração do pedido #' + id + '. Já pode alterar.') : '✖ ' + s.decididoPor + ' recusou a sua alteração do pedido #' + id + (s.resposta ? ': ' + s.resposta : '') + '.', s.status === 'aprovada' ? 'ok' : 'erro');
       });
     }
     vistos = atual;
@@ -698,11 +706,26 @@
   window.addEventListener('cff-sincronizou', conferirAvisos);
   // Quem já estava logado antes desta versão: confere se é aprovador e redesenha se mudou.
   setTimeout(async () => { try { if (window.Nuvem && Nuvem.conferirAprovador && await Nuvem.conferirAprovador()) App.render(); } catch (e) { } conferirAvisos(); }, 1500);
+  // Cancelar pedido já atendido, depois da aprovação do Gustavo ou do Izael (16/12/2026).
+  async function cancelarAtendido(id) {
+    const p = Store.pedido(id);
+    if (!Regras.liberadoParaCancelar(p, usuario())) { App.toast('O cancelamento deste pedido não está liberado para você.', 'alerta'); App.render(); return; }
+    if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + (App.fazenda(p.fazendaId) || {}).nome + ', que já foi atendido? Ele sai do Excel, a NF e a GTV ficam livres para outro pedido e a fazenda passa a ver CANCELADO.', 'SIM, CANCELAR', 'NÃO')) return;
+    const q = Store.pedido(id);
+    if (!Regras.liberadoParaCancelar(q, usuario())) { App.toast('O cancelamento deste pedido não está mais liberado.', 'alerta'); App.render(); return; }
+    const lib = q.edicaoLiberada;
+    (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: 'pedido cancelado' }));
+    delete q.edicaoLiberada;
+    q.status = 'cancelado';
+    q.historico.push({ usuario: usuario(), acao: 'cancelou o pedido já atendido (aprovado por ' + lib.aprovador + ' · ' + lib.motivo + ')', em: Store.agora() });
+    Store.salvar(q);
+    App.toast('✔ Pedido #' + id + ' cancelado. Saiu do Excel e a NF/GTV está livre para outro pedido.', 'ok'); App.render();
+  }
   async function encerrarAlteracao(id) {
     const p = Store.pedido(id);
     if (!p || !p.edicaoLiberada || p.edicaoLiberada.solicitante !== usuario()) return;
     const n = (p.edicaoLiberada.mudancas || []).length;
-    if (!await App.confirmar(n ? 'Você fez ' + n + ' mudança(s) e ainda não reenviou para a fazenda. Encerrar mesmo assim? As mudanças ficam salvas e registradas.' : 'Encerrar a alteração sem mudar nada?', 'SIM, ENCERRAR', 'NÃO')) return;
+    if (!await App.confirmar(Regras.ehCancelamento(p.edicaoLiberada) ? 'Desistir do cancelamento? O pedido continua atendido, como está.' : n ? 'Você fez ' + n + ' mudança(s) e ainda não reenviou para a fazenda. Encerrar mesmo assim? As mudanças ficam salvas e registradas.' : 'Encerrar a alteração sem mudar nada?', 'SIM, ENCERRAR', 'NÃO')) return;
     const q = Store.pedido(id);
     const lib = q.edicaoLiberada; if (!lib) return;
     (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: 'encerrada sem reenviar' }));
@@ -839,5 +862,5 @@
     App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
     if (Store.pedido(id)) App.render(); else App.ir('e_fila');
   }
-  window.Esc = { configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, excel };
+  window.Esc = { configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
 })();
