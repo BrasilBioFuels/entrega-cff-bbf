@@ -151,7 +151,18 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.Sinc.agendar(0); });
     // Outra aba do mesmo aparelho mudou os dados
     window.addEventListener('storage', e => { if (e.key === 'cff_pedidos') { renderSuave(); if (window.Campo) Campo.checarAviso(); } });
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { document.addEventListener('visibilitychange', () => { if (!document.hidden && reg) reg.update().catch(() => {}); }); }).catch(() => {});
+    // Aviso de versão nova (16/12/2026): o painel fica aberto o dia todo e seguia com o código antigo na memória
+    // depois de uma publicação. Quando a versão nova assume, mostra uma faixa; não recarrega sozinho para não perder
+    // o que estiver sendo digitado. Confere no servidor ao voltar para a aba e a cada 10 minutos.
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      const tinhaVersao = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinhaVersao) avisoVersaoNova(); });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        const conferir = () => reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
+        setInterval(conferir, 10 * 60000);
+      }).catch(() => {});
+    }
     render();
     try { history.replaceState({ tela: estado.tela, params: estado.params }, ''); } catch (e) { }
     if (window.Nuvem && Nuvem.logado()) {
@@ -160,5 +171,14 @@
     }
   }
 
-  window.App = { esc, modo, setModo, sessao, entrou, sair, entrarComoFazenda, voltarAoPainel, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
+  function avisoVersaoNova() {
+    if (document.getElementById('versao-nova')) return;
+    const b = document.createElement('button');
+    b.id = 'versao-nova'; b.type = 'button';
+    b.textContent = '🔄 Há uma versão nova do app — clique aqui para atualizar';
+    b.onclick = () => location.reload();
+    document.body.appendChild(b);
+  }
+
+  window.App = { esc, avisoVersaoNova, modo, setModo, sessao, entrou, sair, entrarComoFazenda, voltarAoPainel, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
 })();
