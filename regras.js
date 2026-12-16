@@ -154,7 +154,7 @@
     const fronteira = '----=_BBF_' + (o.fronteira || Date.now().toString(36));
     const linhas = [
       'X-Unsent: 1',
-      'To: ' + o.para,
+      o.para ? 'To: ' + o.para : null,
       'Subject: ' + cabUtf8(o.assunto),
       'MIME-Version: 1.0',
       'Content-Type: multipart/mixed; boundary="' + fronteira + '"',
@@ -164,7 +164,7 @@
       'Content-Transfer-Encoding: base64',
       '',
       quebrar76(b64Texto(String(o.corpo).replace(/\r?\n/g, '\r\n')))
-    ];
+    ].filter(x => x !== null);
     (o.anexos || []).forEach(a => {
       const nome = cabUtf8(a.nome).replace(/"/g, '');
       linhas.push('--' + fronteira,

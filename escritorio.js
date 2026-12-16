@@ -561,8 +561,8 @@
       const fz = App.fazenda(p.fazendaId) || {};
       const ok = await janela('✉ ' + (alteracao ? 'Enviar a alteração' : reenvio ? 'Reenviar' : 'Enviar') + ' por e-mail · pedido #' + E(p.id),
         '<p class="modal-txt" style="font-size:15px">' + E(fz.nome) + ' · ' + E(p.placa) + ' · ' + p.toneladas + ' t. ' + (p.ordemColeta ? 'O app baixa o e-mail pronto, com o PDF e a ordem de coleta anexados' : 'O app baixa o e-mail pronto, com o PDF anexado') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar.' + (reenvio ? '' : '<br>Depois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.')) + '</p>' +
-        '<label>Para (e-mail)<input name="para" type="email" inputmode="email" required placeholder="nome@empresa.com.br"></label>',
-        '✉ ABRIR O E-MAIL', form => { const v = form.para.value.trim(); if (!Regras.emailValido(v)) return 'Digite um e-mail válido.'; emailPara = v; });
+        '<label>Para (e-mail) — opcional, pode deixar em branco e digitar no Outlook<input name="para" type="email" inputmode="email" placeholder="nome@empresa.com.br"></label>',
+        '✉ ABRIR O E-MAIL', form => { const v = form.para.value.trim(); if (v && !Regras.emailValido(v)) return 'E-mail inválido. Corrija ou deixe em branco.'; emailPara = v; });
       if (!ok) return;
     }
     ocupado = true;
@@ -594,12 +594,12 @@
       if (alteracao) {
         // Fecha a alteração: guarda quem pediu, quem aprovou, o motivo e o que mudou; o pedido volta a ficar travado.
         const lib = q.edicaoLiberada || {};
-        (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: como === 'app' ? 'liberada no app' : como === 'email' ? 'enviada por e-mail para ' + emailPara : 'enviada pelo WhatsApp' }));
+        (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: como === 'app' ? 'liberada no app' : como === 'email' ? 'enviada por e-mail' + (emailPara ? ' para ' + emailPara : '') : 'enviada pelo WhatsApp' }));
         delete q.edicaoLiberada;
         q.reenviadoEm = Store.agora(); q.avisoLido = false;
         sufixo = ' a alteração (aprovada por ' + lib.aprovador + ')';
       } else if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
-      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + (como === 'email' ? ' por e-mail para ' + emailPara : ' pelo WhatsApp')) + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
+      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + (como === 'email' ? ' por e-mail' + (emailPara ? ' para ' + emailPara : '') : ' pelo WhatsApp')) + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
       Store.salvar(q);
       App.toast(res === 'email' ? '✔ E-mail pronto baixado' + (extras.length ? ' (PDF e ordem de coleta anexados)' : ' (PDF anexado)') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar. Já está liberado no app da fazenda.' : res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
       App.render();
