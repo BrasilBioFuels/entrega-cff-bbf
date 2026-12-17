@@ -119,7 +119,7 @@
   // ---------- PEDIDO
   function novoPedido() {
     const f = fz();
-    rascunho = { destino: null, data: null, caixasLista: [], toneladas: 0, tonManual: false, placa: '', outroDia: false };
+    rascunho = { destino: f && Regras.DESTINOS[f.destinoPadrao] ? f.destinoPadrao : null, data: null, caixasLista: [], toneladas: 0, tonManual: false, placa: '', outroDia: false };
     enviando = false;
     App.ir('c_p1');
   }
