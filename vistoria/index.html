@@ -41,7 +41,7 @@ main{padding:16px max(16px,3vw) 96px;max-width:1240px;margin:0 auto}
 .mut{color:var(--mut);font-size:14px}
 .tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--soft);border:1px solid var(--line)}
 .tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}
-input[type=text],input[type=number],input[type=date],input[type=search],select.f,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;min-height:48px}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=search],select.f,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;min-height:48px}
 textarea{min-height:80px}
 label.l{display:block;font-size:14px;font-weight:600;margin:12px 0 6px}
 nav.tabs[hidden]{display:none}
@@ -449,6 +449,7 @@ async function executa(o) {
   else if (o.op === 'contato') await rest('POST', 'contatos', o.row, 'resolution=merge-duplicates,return=minimal');
   else if (o.op === 'nc') await rest('POST', 'nc_status', o.row, 'resolution=merge-duplicates,return=minimal');
   else if (o.op === 'plano+') await rest('POST', 'plano', o.row, 'resolution=ignore-duplicates,return=minimal');
+  else if (o.op === 'plano~') await rest('PATCH', 'plano?status=eq.planejada&id=eq.' + encodeURIComponent(o.id), o.row, 'return=minimal');
   else if (o.op === 'plano-') await rest('DELETE', 'plano?status=eq.planejada&id=eq.' + encodeURIComponent(o.id), undefined, 'return=minimal');
 }
 async function baixar() {
@@ -468,7 +469,7 @@ async function baixar() {
   const envPor = {}; env.forEach(e => (envPor[e.visita_id] = envPor[e.visita_id] || []).push({arr: e.arrendatario, canal: e.canal, em: e.em, por: e.por}));
   const loc = S.visitas.filter(v => v.sync !== 'enviado');
   S.visitas = [...loc, ...vs.filter(r => !loc.some(v => v.id === r.id)).map(r => ({...r.dados, id: r.id, tipo: r.tipo, fiscal: r.fiscal_id, faz: r.fazenda_id, data: r.data, hora: r.hora, sync: 'enviado', enviadoEm: new Date(r.recebido_em).toLocaleString('pt-BR'), envios: envPor[r.id] || []}))];
-  S.plano = pl.map(p => ({id: p.id, data: p.data, fiscal: p.fiscal_id, faz: p.fazenda_id, tipo: p.tipo, obs: p.obs || '', status: p.status, motivo: p.motivo || '', just: p.just || '', visita: p.visita_id, extra: p.extra, por: p.criado_por}));
+  S.plano = pl.map(p => ({id: p.id, data: p.data, hora: (p.hora || '').slice(0, 5), fiscal: p.fiscal_id, faz: p.fazenda_id, tipo: p.tipo, obs: p.obs || '', status: p.status, motivo: p.motivo || '', just: p.just || '', visita: p.visita_id, extra: p.extra, por: p.criado_por}));
   // visitas ainda no aparelho continuam marcando a agenda
   for (const v of loc) { const p = v.plano && S.plano.find(x => x.id === v.plano); if (p) { p.status = 'realizada'; p.visita = v.id; } else if (!v.plano) S.plano.push({id: 'x-' + v.id, data: v.data, fiscal: S.user, faz: v.faz, tipo: v.tipo, status: 'realizada', extra: true, visita: v.id, obs: ''}); }
   S.contatos = Object.fromEntries(ct.map(c => [c.arrendatario, {tel: c.tel, email: c.email}]));
@@ -575,13 +576,13 @@ function renderFiscal() {
 }
 function agendaHTML() {
   const t = hoje();
-  const l = S.plano.filter(p => p.fiscal === S.user && p.data === t);
-  const prox = S.plano.filter(p => p.fiscal === S.user && p.data > t).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 4);
+  const l = S.plano.filter(p => p.fiscal === S.user && p.data === t).sort(porHora);
+  const prox = S.plano.filter(p => p.fiscal === S.user && p.data > t).sort((a, b) => a.data.localeCompare(b.data) || porHora(a, b)).slice(0, 4);
   const d = new Date();
   const it = p => {
     const f = FX[p.faz];
     const st = p.status === 'realizada' ? '<span class="tag ok">Realizada</span>' : p.status === 'nao' ? '<span class="tag bad">Não realizada</span>' : '<span class="tag">Planejada</span>';
-    return `<div class="card"><div class="qhead"><div><h3 style="font-size:20px">${esc(f?.nome)}</h3><div class="mut">${esc(f?.polo)} · checklist ${p.tipo === 'mensal' ? 'mensal' : 'constante'}${p.extra ? ' · extra' : ''}</div></div>${st}</div>
+    return `<div class="card"><div class="qhead"><div><h3 style="font-size:20px">${p.hora ? `<span style="color:var(--fruit)">${esc(p.hora)}</span> · ` : ''}${esc(f?.nome)}</h3><div class="mut">${esc(f?.polo)} · checklist ${p.tipo === 'mensal' ? 'mensal' : 'constante'}${p.extra ? ' · extra' : ''}</div></div>${st}</div>
       ${p.obs ? `<p class="mut" style="margin:8px 0 0">Gestão: ${esc(p.obs)}</p>` : ''}
       ${p.status === 'nao' ? `<p class="mut" style="margin:8px 0 0">Motivo: ${esc(p.motivo)}${p.just ? ' · ' + esc(p.just) : ''}</p>` : ''}
       ${p.status === 'planejada' ? `<div class="row" style="margin-top:12px"><button class="btn grow" data-a="iniciar" data-v="${p.id}">Iniciar visita</button><button class="btn alt" data-a="naofeita" data-v="${p.id}">Não vou fazer</button></div>` : ''}</div>`;
@@ -590,7 +591,7 @@ function agendaHTML() {
   <p class="mut" style="margin:0 0 14px">${DOW[d.getDay()]}, ${br(t)} · ${l.length} visita(s) planejada(s) pela gestão</p>
   ${l.length ? l.map(it).join('') : '<div class="card mut">Nenhuma visita planejada para hoje.</div>'}
   <button class="btn fr" style="width:100%" data-a="extra">+ Incluir visita extra</button>
-  ${prox.length ? `<h3 style="margin:22px 0 8px;font-size:18px">Próximos dias</h3>${prox.map(p => `<div class="card row"><b class="grow">${esc(fname(p.faz))}</b><span class="mut">${DOW[pd(p.data).getDay()]} ${br(p.data)} · ${p.tipo}</span></div>`).join('')}` : ''}
+  ${prox.length ? `<h3 style="margin:22px 0 8px;font-size:18px">Próximos dias</h3>${prox.map(p => `<div class="card row"><b class="grow">${esc(fname(p.faz))}</b><span class="mut">${DOW[pd(p.data).getDay()]} ${br(p.data)}${p.hora ? ' · ' + esc(p.hora) : ''} · ${p.tipo}</span></div>`).join('')}` : ''}
   <p class="mut" style="margin-top:18px">A agenda e o cadastro de fazendas ficam guardados no aparelho. Dá para trabalhar o dia inteiro sem sinal.</p>`;
 }
 function novaVisita(planoId, tipo, faz) { W = {step: tipo ? (faz ? 3 : 2) : 1, tipo: tipo || '', faz: faz || '', sel: [], cur: 0, resp: {}, parecer: '', ass: {}, nomes: {arr: '', sub: ''}, plano: planoId || null, inicio: new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}), q: '', pq: ''}; fTab = 'nova'; pegaGPS(); }
@@ -827,20 +828,46 @@ function planHTML() {
   const t = hoje(); const off = S.view.sem || 0;
   const dw = pd(t).getDay(); const seg = addD(addD(t, -((dw + 6) % 7)), off * 7);
   const dias = [0,1,2,3,4,5].map(i => addD(seg, i));
-  const cell = (fid, d) => { const l = S.plano.filter(p => p.fiscal === fid && p.data === d); return `<div class="c ${d === t ? 'today' : ''}">${l.map(p => `<div class="pv ${p.extra ? 'extra' : p.status}" title="${esc(p.motivo || '')}"><b>${esc(fname(p.faz))}</b><br>${p.tipo}${p.status === 'realizada' ? ' · feita' : p.status === 'nao' ? ' · não feita: ' + esc(p.motivo) : p.extra ? ' · extra' : ''} ${p.status === 'planejada' ? `<button class="btn alt sm" style="min-height:28px;padding:0 8px;float:right" data-a="delplano" data-v="${p.id}" aria-label="Remover">×</button>` : ''}</div>`).join('')}<button class="add" data-a="addplano" data-v="${fid}|${d}">+ visita</button></div>`; };
-  return `<div class="row" style="margin-bottom:12px"><h2 class="grow" style="font-size:28px">Agenda dos fiscais · semana de ${br(dias[0])}</h2><button class="btn alt sm" data-a="sem" data-v="-1">← Semana anterior</button><button class="btn alt sm" data-a="sem" data-v="1">Próxima semana →</button></div>
-  <p class="mut" style="margin-top:0">O que for planejado aqui aparece na agenda do dia do fiscal, assim que o aparelho dele pegar sinal. Verde: feita. Vermelho: não feita, com motivo. Laranja: visita extra incluída pelo fiscal.</p>
-  <div class="scroll"><div class="wk"><div></div>${dias.map(d => `<div class="h">${DOW[pd(d).getDay()]} ${br(d)}</div>`).join('')}
-  ${FISC.map(f => `<div class="h">${esc(f.nome)}</div>${dias.map(d => cell(f.id, d)).join('')}`).join('')}</div></div>`;
+  const ver = FISC.some(f => f.id === S.view.pfis) ? S.view.pfis : '';
+  const linhas = ver ? FISC.filter(f => f.id === ver) : FISC;
+  const cell = (fid, d) => { const l = S.plano.filter(p => p.fiscal === fid && p.data === d).sort(porHora); return `<div class="c ${d === t ? 'today' : ''}">${l.map(p => `<div class="pv ${p.extra ? 'extra' : p.status} ${p.status === 'planejada' && !p.extra ? 'cl' : ''}" title="${esc(p.motivo || '')}" ${p.status === 'planejada' && !p.extra ? `data-a="editplano" data-v="${p.id}"` : ''}>${p.status === 'planejada' ? `<button class="btn alt sm" style="min-height:28px;padding:0 8px;float:right" data-a="delplano" data-v="${p.id}" aria-label="Remover da agenda">×</button>` : ''}<b>${p.hora ? esc(p.hora) + ' · ' : ''}${esc(fname(p.faz))}</b><br>${p.tipo}${p.status === 'realizada' ? ' · feita' : p.status === 'nao' ? ' · não feita: ' + esc(p.motivo) : p.extra ? ' · extra' : ''}</div>`).join('')}<button class="add" data-a="addplano" data-v="${fid}|${d}">+ visita</button></div>`; };
+  return `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><h2 class="grow" style="font-size:28px">Agenda dos fiscais · semana de ${br(dias[0])}</h2><button class="btn alt sm" data-a="sem" data-v="-1">← Semana anterior</button><button class="btn alt sm" data-a="sem" data-v="1">Próxima semana →</button></div>
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;align-items:end">
+    <div><label class="l" for="pfis" style="margin-top:0">Ver a agenda de</label><select class="f" id="pfis" style="width:auto"><option value="">Todos os fiscais</option>${FISC.map(f => `<option value="${f.id}" ${ver === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select></div>
+    <span class="grow"></span><button class="btn fr" data-a="addplano" data-v="${ver}|">+ Agendar visita</button></div>
+  <p class="mut" style="margin-top:0">Escolha o fiscal, o dia e o horário. A visita aparece na agenda do dia dele assim que o celular pegar sinal. Toque numa visita planejada para mudar; × tira da agenda. Verde: feita. Vermelho: não feita, com motivo. Laranja: visita extra incluída pelo fiscal.</p>
+  ${FISC.length ? `<div class="scroll"><div class="wk"><div></div>${dias.map(d => `<div class="h">${DOW[pd(d).getDay()]} ${br(d)}</div>`).join('')}
+  ${linhas.map(f => `<div class="h">${esc(f.nome)}</div>${dias.map(d => cell(f.id, d)).join('')}`).join('')}</div></div>` : '<div class="card mut">Nenhum fiscal ativo cadastrado. Cadastre em Cadastros › Equipe.</div>'}`;
 }
-function addPlano(fid, d) {
-  const opts = F.filter(f => /Produz|Ativa/.test(f.st)).sort((a, b) => a.polo.localeCompare(b.polo) || a.nome.localeCompare(b.nome));
-  $('dlgIn').innerHTML = `<h2 style="font-size:22px">Planejar visita</h2><p class="mut">${esc(EX[fid].nome)} · ${DOW[pd(d).getDay()]} ${br(d)}</p>
-  <label class="l" for="pf">Fazenda</label><select class="f" id="pf">${opts.map(f => `<option value="${f.id}">${esc(f.polo)} · ${esc(f.nome)}</option>`).join('')}</select>
-  <label class="l" for="pt">Checklist</label><select class="f" id="pt"><option value="constante">Constante</option><option value="mensal">Mensal</option></select>
-  <label class="l" for="po">Orientação para o fiscal (opcional)</label><input type="text" id="po" placeholder="Ex.: priorizar parcelas Q-20 a Q-25">
-  <div class="row" style="margin-top:16px"><button class="btn grow" data-a="salvaplano" data-v="${fid}|${d}">Adicionar à agenda</button><button class="btn alt" data-a="fecha">Cancelar</button></div>`;
-  $('dlg').showModal();
+function porHora(a, b) { return (a.hora || '99:99').localeCompare(b.hora || '99:99'); }
+function addPlano(fid, d, id) {
+  const p = id ? S.plano.find(x => x.id === id) : null;
+  const opts = F.filter(f => /Produz|Ativa/.test(f.st) || f.id === p?.faz).sort((a, b) => a.polo.localeCompare(b.polo) || a.nome.localeCompare(b.nome));
+  const fis = p ? p.fiscal : fid, dia = p ? p.data : (d || hoje());
+  $('dlgIn').innerHTML = `<h2 style="font-size:22px">${p ? 'Mudar visita da agenda' : 'Agendar visita'}</h2>
+  <label class="l" for="pfi">Fiscal</label><select class="f" id="pfi"><option value="">Escolha o fiscal…</option>${FISC.map(f => `<option value="${f.id}" ${f.id === fis ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
+  <div class="row"><div class="grow"><label class="l" for="pdt">Dia</label><input type="date" class="f" id="pdt" value="${dia}"></div>
+  <div class="grow"><label class="l" for="phr">Horário</label><input type="time" class="f" id="phr" step="900" value="${esc(p?.hora || '')}"></div></div>
+  <label class="l" for="pf">Fazenda</label><select class="f" id="pf">${opts.map(f => `<option value="${f.id}" ${f.id === p?.faz ? 'selected' : ''}>${esc(f.polo)} · ${esc(f.nome)}</option>`).join('')}</select>
+  <label class="l" for="pt">Checklist</label><select class="f" id="pt"><option value="constante">Constante</option><option value="mensal" ${p?.tipo === 'mensal' ? 'selected' : ''}>Mensal</option></select>
+  <label class="l" for="po">Orientação para o fiscal (opcional)</label><input type="text" id="po" placeholder="Ex.: priorizar parcelas Q-20 a Q-25" value="${esc(p?.obs || '')}">
+  <p id="perr" style="color:var(--bad);margin:10px 0 0;font-weight:600"></p>
+  <div class="row" style="margin-top:12px"><button class="btn grow" data-a="salvaplano" data-v="${p ? p.id : ''}">${p ? 'Salvar mudança' : 'Adicionar à agenda'}</button><button class="btn alt" data-a="fecha">Cancelar</button></div>`;
+  $('dlg').classList.remove('wide'); $('dlg').showModal();
+}
+function salvaPlano(id) {
+  const fis = $('pfi').value, data = $('pdt').value, hora = $('phr').value, faz = $('pf').value;
+  const erro = !fis ? 'Escolha o fiscal.' : !/^\d{4}-\d{2}-\d{2}$/.test(data) ? 'Escolha o dia.' : !/^\d{2}:\d{2}$/.test(hora) ? 'Escolha o horário.' : !faz ? 'Escolha a fazenda.' : '';
+  if (erro) { $('perr').textContent = erro; return; }
+  const campos = {data, hora, fiscal: fis, faz, tipo: $('pt').value, obs: $('po').value.trim()};
+  const row = {data, hora, fiscal_id: fis, fazenda_id: faz, tipo: campos.tipo, obs: campos.obs};
+  const choque = S.plano.find(x => x.id !== id && x.fiscal === fis && x.data === data && x.hora === hora && x.status === 'planejada');
+  if (id) { const p = S.plano.find(x => x.id === id); if (!p || p.status !== 'planejada') { $('dlg').close(); toast('Essa visita já foi feita ou registrada como não feita.'); return; } Object.assign(p, campos); filaPoe({op: 'plano~', id, row}); }
+  else { const p = {id: uid(), ...campos, status: 'planejada', por: S.user}; S.plano.push(p); filaPoe({op: 'plano+', row: {id: p.id, ...row}}); }
+  const seg = x => addD(x, -((pd(x).getDay() + 6) % 7));
+  S.view.sem = Math.round((pd(seg(data)) - pd(seg(hoje()))) / (7 * 864e5)); save();
+  $('dlg').close(); render();
+  toast((id ? 'Agenda atualizada' : 'Visita agendada') + ': ' + EX[fis].nome + ', ' + br(data) + ' às ' + hora + (choque ? '. Atenção: já há outra visita nesse horário.' : ''));
 }
 function ncHTML() {
   const l = todasNC(); const st = S.view.ncst ?? 'abertas';
@@ -857,12 +884,12 @@ function cadHTML(u) {
   const q = (S.view.cq || '').toLowerCase();
   const l = F.filter(f => !q || f.nome.toLowerCase().includes(q) || f.polo.toLowerCase().includes(q) || f.arr.join(' ').toLowerCase().includes(q));
   return `<div class="dash" style="margin-top:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
-  <div><div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Fazendas e parcelas</h2><input type="search" id="cq" style="max-width:280px" placeholder="Buscar" value="${esc(S.view.cq || '')}">${u.papel === 'master' ? '<button class="btn sm" data-a="fzEd">+ Fazenda</button>' : ''}</div>
+  <div><div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Fazendas e parcelas</h2><input type="search" id="cq" style="max-width:280px" placeholder="Buscar" value="${esc(S.view.cq || '')}">${['master', 'gestao'].includes(u.papel) ? '<button class="btn sm" data-a="fzEd">+ Fazenda</button>' : ''}</div>
   <div class="card scroll" style="padding:4px 8px"><table class="stack"><thead><tr><th>Fazenda</th><th>Polo</th><th>Situação</th><th>Parcelas</th><th>Arrendatário(s)</th></tr></thead><tbody>
-  ${l.map(f => `<tr${u.papel === 'master' ? ` class="cl" data-a="fzEd" data-v="${esc(f.id)}" title="Toque para editar"` : ''}><td><b>${esc(f.nome)}</b><div class="mut">${esc(f.id)} · ${f.area} ha</div></td><td>${esc(f.polo)}</td><td>${esc(f.st || 'A definir')}<div class="mut">${esc(f.op || '')}</div></td><td>${parc(f).length}</td><td>${f.arr.length ? f.arr.map(esc).join('<br>') : '<span class="mut">sem cadastro</span>'}</td></tr>`).join('')}
+  ${l.map(f => `<tr${['master', 'gestao'].includes(u.papel) ? ` class="cl" data-a="fzEd" data-v="${esc(f.id)}" title="Toque para editar"` : ''}><td><b>${esc(f.nome)}</b><div class="mut">${esc(f.id)} · ${f.area} ha</div></td><td>${esc(f.polo)}</td><td>${esc(f.st || 'A definir')}<div class="mut">${esc(f.op || '')}</div></td><td>${parc(f).length}</td><td>${f.arr.length ? f.arr.map(esc).join('<br>') : '<span class="mut">sem cadastro</span>'}</td></tr>`).join('')}
   </tbody></table></div></div>
   <div>${equipeHTML(u)}
-  <div class="card mut">Fazendas e parcelas: planilha de status das fazendas. Arrendatários: planilha de estimativas. ${u.papel === 'master' ? 'Toque numa fazenda para editar nome, polo, área, coordenadas, arrendatários e parcelas. As mudanças chegam aos celulares em até 6 horas, ou na hora em que a pessoa tocar no botão de sinal no topo da tela.' : 'Para corrigir o cadastro, fale com o usuário master.'}</div></div></div>`;
+  <div class="card mut">Fazendas e parcelas: planilha de status das fazendas. Arrendatários: planilha de estimativas. ${['master', 'gestao'].includes(u.papel) ? 'Toque numa fazenda para editar nome, polo, área, coordenadas, arrendatários e parcelas. As mudanças chegam aos celulares em até 6 horas, ou na hora em que a pessoa tocar no botão de sinal no topo da tela.' : 'Para corrigir o cadastro, fale com a gestão.'}</div></div></div>`;
 }
 // ---------- cadastro de fazendas (só o master, com sinal)
 const sepParc = t => [...new Set(String(t || '').toUpperCase().split(/[\s,;|]+/).map(x => x.trim()).filter(Boolean))];
@@ -925,7 +952,7 @@ async function fzSalva(id, b) {
     $('dlg').close(); toast(novo ? 'Fazenda ' + cod + ' cadastrada.' : 'Fazenda ' + cod + ' atualizada.'); render();
   } catch (e) {
     console.error(e); b.disabled = false; b.textContent = 'Salvar';
-    E.textContent = e.status === 409 ? 'Já existe uma fazenda com o código ' + cod + '.' : /permiss/.test(e.message) || e.status === 401 || e.status === 403 ? 'Só o usuário master altera o cadastro de fazendas.' : 'Não foi possível salvar. Tente de novo.';
+    E.textContent = e.status === 409 ? 'Já existe uma fazenda com o código ' + cod + '.' : /permiss/.test(e.message) || e.status === 401 || e.status === 403 ? 'Só a gestão altera o cadastro de fazendas.' : 'Não foi possível salvar. Tente de novo.';
   }
 }
 // ---------- equipe e acessos (só com sinal)
@@ -1337,9 +1364,10 @@ document.addEventListener('click', async e => {
   else if (a === 'relAbriu') { registraEnvio(v); setTimeout(() => abrirRel(RV.vid, RV.arr, RV.de), 300); }
   else if (a === 'excel') { b.disabled = true; try { await gerarExcel(); } finally { b.disabled = false; } }
   else if (a === 'sem') { S.view.sem = (S.view.sem || 0) + +v; save(); render(); }
-  else if (a === 'addplano') { const [fid, d] = v.split('|'); addPlano(fid, d); }
-  else if (a === 'salvaplano') { const [fid, d] = v.split('|'); const p = {id: uid(), data: d, fiscal: fid, faz: $('pf').value, tipo: $('pt').value, obs: $('po').value.trim(), status: 'planejada', por: S.user}; S.plano.push(p); filaPoe({op: 'plano+', row: {id: p.id, data: p.data, fiscal_id: p.fiscal, fazenda_id: p.faz, tipo: p.tipo, obs: p.obs}}); $('dlg').close(); render(); toast('Visita adicionada à agenda'); }
-  else if (a === 'delplano') { S.plano = S.plano.filter(p => p.id !== v); filaPoe({op: 'plano-', id: v}); render(); }
+  else if (a === 'addplano') { const [fid, d] = v.split('|'); addPlano(fid || S.view.pfis || '', d); }
+  else if (a === 'editplano') addPlano('', '', v);
+  else if (a === 'salvaplano') salvaPlano(v);
+  else if (a === 'delplano') { const p = S.plano.find(x => x.id === v); if (!p || !confirm(`Tirar da agenda: ${fname(p.faz)}, ${br(p.data)}${p.hora ? ' às ' + p.hora : ''} (${EX[p.fiscal]?.nome || ''})?`)) return; S.plano = S.plano.filter(x => x.id !== v); filaPoe({op: 'plano-', id: v}); render(); }
 });
 document.addEventListener('input', e => {
   const el = e.target; const a = el.dataset.a;
@@ -1370,6 +1398,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'lnome' && !A) { LG.uid = e.target.value; LG.erro = ''; renderLogin(); return; }
   const el = e.target; const a = el.dataset.a;
   if (el.id === 'vf') { filt.fis = el.value; render(); return; }
+  if (el.id === 'pfis') { S.view.pfis = el.value; save(); render(); return; }
   const RF = {rde: 'de', rate: 'ate', rfi: 'fis', rfz: 'faz', rtp: 'tipo'};
   if (RF[el.id]) { const r = relFiltro(); r[RF[el.id]] = el.value; if (r.de > r.ate) { if (el.id === 'rde') r.ate = r.de; else r.de = r.ate; } save(); render(); return; }
   if (el.id === 'vt') { filt.tipo = el.value; render(); return; }
