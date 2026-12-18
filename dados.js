@@ -8,7 +8,7 @@ window.DADOS = {
     { id: 'malhada', nome: 'MALHADA DA AREIA', polo: 'Moju', whatsapp: '5591991819986', contato: 'Jaqueline', arrendatarios: ['VICPALMA'] },
     { id: 'prateada', nome: 'PRATEADA', polo: 'Moju', whatsapp: '5591986100368', contato: 'Assunção', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] },
     { id: 'kakuri', nome: 'KAKURI', polo: 'Moju', whatsapp: '5591986100368', contato: 'Assunção', arrendatarios: ['MARCO ANTONIO SOUZA MACHADO'] },
-    { id: 'andorinha', nome: 'ANDORINHA', polo: 'Moju', whatsapp: '5591986100368', contato: 'Assunção', arrendatarios: ['EDMILSON MIRANDA PINHEIRO'] },
+    { id: 'andorinha', nome: 'ANDORINHA', polo: 'Moju', whatsapp: '', contato: 'Edmilson Miranda Pinheiro', arrendatarios: ['EDMILSON MIRANDA PINHEIRO'] },
     { id: 'ademar', nome: 'ADEMAR', polo: 'Moju', whatsapp: '5591991165253', contato: 'Pamela', arrendatarios: ['AGROSURI'] },
     { id: 'nippak', nome: 'NIPPAK', polo: 'Tomé Açu', whatsapp: '5591992355974', contato: 'Ranniere', arrendatarios: ['COOP. T.A.'] },
     { id: 'rancho', nome: 'RANCHO BARBOSA', polo: 'Tomé Açu', whatsapp: '5591992642689', contato: 'Mardônio', arrendatarios: ['MARDÔNIO OLIVEIRA MACIEL'] },
