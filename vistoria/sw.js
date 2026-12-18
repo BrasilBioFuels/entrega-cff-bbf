@@ -1,5 +1,5 @@
 // Service worker: guarda os arquivos do app para abrir sem internet. Prefixo próprio (vbbf-): não mexe nos caches do app de entrega de CFF.
-const VERSAO = 'vbbf-v5';
+const VERSAO = 'vbbf-v6';
 const ARQUIVOS = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'logo-bbf.png', 'icone-bbf-192.png', 'icone-bbf-512.png',
   'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js', 'vendor/xlsx.full.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

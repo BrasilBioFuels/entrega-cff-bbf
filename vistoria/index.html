@@ -40,6 +40,7 @@ main{padding:16px max(16px,3vw) 96px;max-width:1240px;margin:0 auto}
 .grow{flex:1}
 .mut{color:var(--mut);font-size:14px}
 .tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--soft);border:1px solid var(--line)}
+.opb{background:#fff7ec;border:2px solid var(--fruit);border-radius:14px;padding:10px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}.opf{font-size:17px}.opk{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:700}.opv{font-size:20px;color:var(--fruit)}.opv.s{font-size:14px}
 .tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}
 input[type=text],input[type=number],input[type=date],input[type=time],input[type=search],select.f,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;min-height:48px}
 textarea{min-height:80px}
@@ -246,6 +247,16 @@ const br = s => { const d = pd(s); return pad(d.getDate()) + '/' + pad(d.getMont
 const DOW = ['dom','seg','ter','qua','qui','sex','sáb'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const parc = f => f && f.p ? f.p.split('|') : [];
+// tipo de operação com o arrendatário (planilha ESTIMATIVAS, coluna D); opa = exceção por arrendatário
+const opLimpa = s => { s = String(s || '').replace(/\s+%/g, '%').trim(); return /^\(?sem cadastro\)?$/i.test(s) ? '' : s; };
+const opDe = (f, arr) => opLimpa((f && f.opa && f.opa[arr]) || (f && f.op));
+function opsFaz(f) { const m = new Map(); for (const a of (f && f.arr && f.arr.length ? f.arr : [''])) { const o = opDe(f, a); if (!m.has(o)) m.set(o, []); m.get(o).push(a); } return [...m]; }
+function opBanner(f) {
+  if (!f) return '';
+  const l = opsFaz(f);
+  const linha = ([o, as]) => `<div><span class="opk">Operação</span> <b class="opv">${o ? esc(o) : 'não cadastrada'}</b>${l.length > 1 ? `<div class="mut" style="font-size:14px">${as.map(esc).join(', ')}</div>` : ''}</div>`;
+  return `<div class="opb"><div class="opf">Fazenda <b>${esc(f.nome)}</b></div>${l.map(linha).join('')}</div>`;
+}
 const fname = id => FX[id]?.nome || id;
 const isNC = (it, a) => {
   if (!a || !a.v) return false;
@@ -256,7 +267,7 @@ const isNC = (it, a) => {
 };
 const answered = a => a && a.v && a.v !== 'NA';
 // caixas (itens 18 a 21): item 18 diz se há caixas; item 19 guarda quantidade e número de cada caixa por tipo
-const TCX = [['cheia','Cheias'],['vazia','Vazias'],['enchendo','Enchendo']];
+const TCX = [['cheia','Cheias'],['vazia','Vazias'],['enchendo','Enchendo'],['outros','Outros']];
 const MAXCX = 50;
 const cxZero = () => ({cheia:{q:0, n:[]}, vazia:{q:0, n:[]}, enchendo:{q:0, n:[]}});
 const nums = n => Array.isArray(n) ? n : (n ? String(n).split(/[,;\s-]+/).filter(Boolean) : []);
@@ -265,7 +276,7 @@ function cxFalta(r) {
   if (!d) return 'Responder antes o item 18 (disponibilidade de caixas)';
   if (d !== 'S') return null;
   const cx = r[19]?.cx || {};
-  if (!TCX.some(([k]) => +cx[k]?.q > 0)) return 'Informar o tipo: cheia, vazia ou enchendo';
+  if (!TCX.some(([k]) => +cx[k]?.q > 0)) return 'Informar o tipo: cheia, vazia, enchendo ou outros';
   for (const [k, l] of TCX) { const q = +cx[k]?.q || 0, n = nums(cx[k]?.n); for (let i = 0; i < q; i++) if (!String(n[i] ?? '').trim()) return `Número da caixa ${i + 1} (${l.toLowerCase()}) em branco`; }
   return null;
 }
@@ -612,12 +623,12 @@ function wizardHTML() {
   if (W.step === 2) {
     const q = W.q.toLowerCase();
     const l = F.filter(x => !q || x.nome.toLowerCase().includes(q) || x.polo.toLowerCase().includes(q)).sort((a, b) => (/Produz/.test(b.st) - /Produz/.test(a.st)) || a.polo.localeCompare(b.polo) || a.nome.localeCompare(b.nome));
-    return head + `<h2 style="font-size:26px;margin-bottom:12px">Qual fazenda?</h2><input type="search" id="fq" placeholder="Buscar fazenda ou polo" value="${esc(W.q)}"><div class="list" style="margin-top:10px">${l.map(x => `<button class="it" data-a="faz" data-v="${x.id}"><span class="grow"><b>${esc(x.nome)}</b><br><span class="mut">${esc(x.polo)} · ${parc(x).length} parcelas · ${x.arr.length > 1 ? x.arr.length + ' arrendatários' : esc(x.arr[0] || 'sem arrendatário')}</span></span><span class="tag ${/Produz/.test(x.st) ? 'ok' : /Invad/.test(x.st) ? 'bad' : ''}">${esc(x.st || 'A definir')}</span></button>`).join('')}</div>`;
+    return head + `<h2 style="font-size:26px;margin-bottom:12px">Qual fazenda?</h2><input type="search" id="fq" placeholder="Buscar fazenda ou polo" value="${esc(W.q)}"><div class="list" style="margin-top:10px">${l.map(x => `<button class="it" data-a="faz" data-v="${x.id}"><span class="grow"><b>${esc(x.nome)}</b><br><span class="mut">${esc(x.polo)} · ${parc(x).length} parcelas · ${x.arr.length > 1 ? x.arr.length + ' arrendatários' : esc(x.arr[0] || 'sem arrendatário')}</span>${opsFaz(x).some(([o]) => o) ? `<br><b class="opv s">${opsFaz(x).map(([o]) => o).filter(Boolean).map(esc).join(' / ')}</b>` : ''}</span><span class="tag ${/Produz/.test(x.st) ? 'ok' : /Invad/.test(x.st) ? 'bad' : ''}">${esc(x.st || 'A definir')}</span></button>`).join('')}</div>`;
   }
   if (W.step === 3) {
     const ps = parc(f); const pq = W.pq.toUpperCase();
     const multi = f.arr.length > 1;
-    return head + `<h2 style="font-size:26px;margin-bottom:4px">Quais parcelas?</h2><p class="mut" style="margin:0 0 10px">Marque todas as que vai visitar hoje. ${ps.length} parcelas nesta fazenda.</p>
+    return head + opBanner(f) + `<h2 style="font-size:26px;margin-bottom:4px">Quais parcelas?</h2><p class="mut" style="margin:0 0 10px">Marque todas as que vai visitar hoje. ${ps.length} parcelas nesta fazenda.</p>
     <input type="search" id="pq" placeholder="Buscar parcela, ex.: Q-21" value="${esc(W.pq)}">
     <div class="chips" style="margin-top:10px">${ps.filter(p => !pq || p.includes(pq)).map(p => `<button class="chip ${W.sel.find(x => x.p === p) ? 'on' : ''}" data-a="parc" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     ${W.sel.length ? `<div class="card" style="margin-top:14px"><b>${W.sel.length} parcela(s) selecionada(s)</b>
@@ -648,7 +659,7 @@ function wizardHTML() {
         else if (d === 'N') ctl = `<div class="cxg">${TCX.map(([k, l]) => `<div class="cxt"><label class="l" for="cx${k}">${l}</label><input type="number" id="cx${k}" value="0" disabled></div>`).join('')}</div><p class="mut" style="margin:6px 0 0">Sem caixas disponíveis: zerado automaticamente.</p>`;
         else {
           const tem = TCX.some(([k]) => +cx[k]?.q > 0);
-          ctl = `${tem ? '' : '<p style="color:var(--bad);margin:8px 0 0;font-weight:600">Informe ao menos um tipo: cheia, vazia ou enchendo.</p>'}
+          ctl = `${tem ? '' : '<p style="color:var(--bad);margin:8px 0 0;font-weight:600">Informe ao menos um tipo: cheia, vazia, enchendo ou outros.</p>'}
           ${TCX.map(([k, l]) => { const q = Math.min(MAXCX, +cx[k]?.q || 0), n = nums(cx[k]?.n); return `<div class="cxt"><div class="row" style="margin-top:10px"><label class="l grow" style="margin:0" for="cx${k}">${l}: quantas?</label><input type="number" inputmode="numeric" min="0" max="${MAXCX}" style="width:110px" id="cx${k}" data-a="cxq" data-v="${k}" value="${q || ''}" placeholder="0"></div>
             ${q ? `<div class="cxn">${Array.from({length: q}, (_, i) => `<label class="cxb"><span>Caixa ${i + 1}</span><input type="text" inputmode="numeric" id="cxn-${k}-${i}" data-a="cxnum" data-v="${k}" data-i="${i}" placeholder="Nº" value="${esc(n[i] ?? '')}"></label>`).join('')}</div>` : ''}</div>`; }).join('')}`;
         }
@@ -661,7 +672,7 @@ function wizardHTML() {
       return cat + `<div class="q" id="item-${it.n}"><div class="t">${it.n}. ${esc(txt)}</div>${it.r ? `<div class="ref">${esc(it.r)}</div>` : ''}${it.d ? `<div class="mut">${esc(it.d)}</div>` : ''}${ctl}${obs}</div>`;
     }).join('');
     return head + `<div class="ptabs">${W.sel.map((y, i) => `<button class="${i === W.cur ? 'on' : ''}" data-a="cur" data-v="${i}">${esc(y.p)} · ${done(y.p)}/${its.length}</button>`).join('')}</div>
-      <div class="card" style="padding:12px 16px"><div class="qhead"><div><b>Parcela ${esc(x.p)}</b><div class="mut">${esc(x.arr)}</div></div>${W.cur > 0 ? `<button class="btn alt sm" data-a="copiar">Copiar da ${esc(W.sel[W.cur - 1].p)}</button>` : ''}</div></div>
+      <div class="card" style="padding:12px 16px"><div class="qhead"><div><b>Parcela ${esc(x.p)}</b><div class="mut">${esc(x.arr)}</div>${opDe(f, x.arr) ? `<div style="margin-top:2px">Operação <b class="opv s">${esc(opDe(f, x.arr))}</b></div>` : ''}</div>${W.cur > 0 ? `<button class="btn alt sm" data-a="copiar">Copiar da ${esc(W.sel[W.cur - 1].p)}</button>` : ''}</div></div>
       <div class="card">${body}</div>
       <div class="sticky">${W.fix ? `<button class="btn fr grow" data-a="ir5">Voltar ao encerramento</button>` : W.cur < W.sel.length - 1 ? `<button class="btn grow" data-a="cur" data-v="${W.cur + 1}">Próxima parcela: ${esc(W.sel[W.cur + 1].p)}</button>` : `<button class="btn fr grow" data-a="ir5">Encerrar visita</button>`}</div>`;
   }
