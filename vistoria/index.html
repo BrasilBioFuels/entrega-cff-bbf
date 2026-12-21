@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vistoria de fazendas BBF</title>
 <meta name="theme-color" content="#14532d">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icone-bbf-192.png">
-<link rel="apple-touch-icon" href="icone-bbf-192.png">
+<link rel="manifest" href="manifest.webmanifest?v=13">
+<link rel="icon" href="icone-vistorias-192.png">
+<link rel="apple-touch-icon" href="icone-vistorias-apple.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vistorias">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -36,6 +39,11 @@ main{padding:16px max(16px,3vw) 96px;max-width:1240px;margin:0 auto}
 .btn.fr{background:var(--fruit)}
 .btn.sm{min-height:40px;padding:8px 12px;font-size:14px}
 .btn:disabled{opacity:.45}
+.instala{display:flex;gap:10px;align-items:center;margin:10px auto 0;max-width:980px;padding:10px 12px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+.instala[hidden]{display:none}
+.instala img{width:44px;height:44px;border-radius:10px;flex:none}
+.instala .tx{flex:1;font-size:14px;line-height:1.35}
+.instala .x{background:none;border:0;font-size:22px;color:inherit;opacity:.6;padding:4px 8px;min-height:40px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .grow{flex:1}
 .mut{color:var(--mut);font-size:14px}
@@ -195,6 +203,7 @@ img[data-st]{background:var(--soft);min-width:60px;min-height:45px}
   <div class="eu" id="eu" hidden></div>
   <button class="net" id="net" type="button" hidden><i></i><span>Com sinal</span></button>
 </header>
+<div id="instala" class="instala" hidden></div>
 <main id="app">Carregando…</main>
 <nav class="tabs" id="tabs" hidden></nav>
 <dialog id="dlg"><div class="in" id="dlgIn"></div></dialog>
@@ -332,6 +341,36 @@ new MutationObserver(() => {
 }).observe(document.documentElement, {childList: true, subtree: true});
 // apaga do aparelho cópias de fotos com mais de 60 dias
 async function limpaFotos() { try { const lim = Date.now() - 60 * 864e5; await idb('fotos', 'readwrite', s => { const r = s.openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; if (!c.value?.em || c.value.em < lim) c.delete(); c.continue(); }; return r; }); } catch (e) {} }
+
+// manuais do fiscal: páginas em imagem na pasta manuais/ do app; o sw.js guarda no celular na instalação, então abrem sem sinal
+// para trocar um manual: substituir as imagens, ajustar pags aqui e a lista no sw.js, e subir a VERSAO do sw.js
+const MANUAIS = [
+  {id: 'guia', nome: 'Guia rápido', pags: 4, desc: 'O passo a passo da visita constante em 4 páginas, para ter sempre à mão.'},
+  {id: 'manual', nome: 'Manual completo', pags: 6, desc: 'Tudo sobre a vistoria: agenda, checklist, fotos, assinaturas, envio sem sinal e relatório ao arrendatário.'}];
+const manPags = m => Array.from({length: m.pags}, (_, i) => 'manuais/' + m.id + '-' + (i + 1) + '.jpg');
+let MAN = null; // manual aberto na tela
+async function manNoAparelho(m) {
+  if (!window.caches) return false;
+  for (const p of manPags(m)) if (!await caches.match(p, {ignoreSearch: true}).catch(() => null)) return false;
+  return true;
+}
+function manuaisHTML() {
+  if (MAN) {
+    const m = MANUAIS.find(x => x.id === MAN);
+    return `<div class="row" style="margin-bottom:10px"><button class="btn alt sm" data-a="manVolta">← Manuais</button><h2 class="grow" style="font-size:20px;margin:0">${esc(m.nome)}</h2></div>
+    <p class="mut" style="margin:0 0 10px">Use dois dedos para aumentar a página.</p>
+    ${manPags(m).map((p, i) => `<img src="${p}" loading="lazy" alt="${esc(m.nome)}, página ${i + 1} de ${m.pags}" style="display:block;width:100%;min-height:120px;background:#fff;border:1px solid var(--line);border-radius:8px;margin:0 0 12px">`).join('')}`;
+  }
+  return `<h2 style="font-size:22px;margin:0 0 6px">Manuais</h2>
+  <p class="mut" style="margin:0 0 12px">Para consulta no campo. Ficam guardados no celular e abrem mesmo sem sinal.</p>
+  ${MANUAIS.map(m => `<button class="card" data-a="manAbre" data-v="${m.id}" style="display:block;width:100%;text-align:left;margin:0 0 12px;cursor:pointer;font:inherit;color:inherit">
+    <b style="font-size:18px">${esc(m.nome)}</b> <span class="mut">· ${m.pags} páginas</span>
+    <div class="mut" style="margin-top:4px">${esc(m.desc)}</div>
+    <div id="man-${m.id}" class="mut" style="margin-top:6px;font-size:13px"></div></button>`).join('')}`;
+}
+function manStatus() {
+  for (const m of MANUAIS) manNoAparelho(m).then(ok => { const e = $('man-' + m.id); if (e) e.innerHTML = ok ? '<span style="color:var(--ok)">✓ Disponível sem sinal</span>' : (online() ? 'Guardando no celular para usar sem sinal…' : 'Abre quando o celular tiver sinal.'); });
+}
 
 // ---------- login e chamadas ao servidor
 const lerA = () => { try { return JSON.parse(localStorage.getItem(AUTHK)); } catch (e) { return null; } };
@@ -586,10 +625,11 @@ function render() {
 function renderFiscal() {
   const tabs = $('tabs'); tabs.hidden = false;
   const pend = S.visitas.filter(v => v.fiscal === S.user && v.sync !== 'enviado').length;
-  tabs.innerHTML = [['agenda','Agenda do dia'],['nova', W ? 'Visita em curso' : 'Nova visita'],['fila','Minhas visitas' + (pend ? ` <span class="pend">${pend}</span>` : '')]].map(([k, l]) => `<button data-a="ftab" data-v="${k}" class="${fTab === k ? 'on' : ''}">${l}</button>`).join('');
+  tabs.innerHTML = [['agenda','Agenda do dia'],['nova', W ? 'Visita em curso' : 'Nova visita'],['fila','Minhas visitas' + (pend ? ` <span class="pend">${pend}</span>` : '')],['ajuda','Manuais']].map(([k, l]) => `<button data-a="ftab" data-v="${k}" class="${fTab === k ? 'on' : ''}">${l}</button>`).join('');
   const app = $('app');
   if (fTab === 'agenda') app.innerHTML = `<div class="phone">${agendaHTML()}</div>`;
   else if (fTab === 'nova') app.innerHTML = `<div class="phone">${wizardHTML()}</div>`;
+  else if (fTab === 'ajuda') { app.innerHTML = `<div class="phone">${manuaisHTML()}</div>`; if (!MAN) manStatus(); }
   else app.innerHTML = `<div class="phone">${filaHTML()}</div>`;
   if (fTab === 'nova' && W && W.step === 5) initSig();
 }
@@ -1473,7 +1513,9 @@ document.addEventListener('click', async e => {
   if (im) { const l = [...im.closest('.thumbs, .rpf').querySelectorAll('img')]; abrirFoto(l.map(x => x.dataset.st || x.src), l.indexOf(im)); return; }
   const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
   const a = b.dataset.a, v = b.dataset.v;
-  if (a === 'ftab') { fTab = v; render(); }
+  if (a === 'ftab') { fTab = v; if (v === 'ajuda') MAN = null; render(); }
+  else if (a === 'manAbre') { MAN = v; render(); scrollTo(0, 0); }
+  else if (a === 'manVolta') { MAN = null; render(); scrollTo(0, 0); }
   else if (a === 'lgNomes') { LG.nomes = null; renderLogin(); }
   else if (a === 'sair') sair();
   else if (a === 'modo') { S.modo = modo() === 'campo' ? 'gestao' : 'campo'; if (S.modo === 'campo' && W) fTab = 'nova'; save(); render(); scrollTo(0, 0); }
@@ -1625,6 +1667,26 @@ addEventListener('offline', () => setNet());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 setInterval(() => sync(), 3 * 60e3);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- instalar no celular: faixa com botão (Android/Chrome) ou instruções (iPhone); some quando já está instalado
+let pedidoInst = null;
+const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function faixaInstala() {
+  const el = $('instala');
+  const adiada = Number(localStorage.getItem('vbbf-inst-adiada') || 0) > Date.now();
+  if (instalado() || adiada || (!pedidoInst && !ehIOS())) { el.hidden = true; return; }
+  const ico = '<img src="icone-vistorias-192.png" alt="">';
+  el.innerHTML = pedidoInst
+    ? `${ico}<div class="tx"><b>Instalar o app no celular</b><br>Abre direto pelo ícone Vistorias e funciona sem sinal.</div><button class="btn sm" type="button" id="instOk">Instalar</button><button class="x" type="button" id="instX" aria-label="Agora não">×</button>`
+    : `${ico}<div class="tx"><b>Instalar o app no iPhone</b><br>Toque em <b>Compartilhar</b> (quadrado com seta) e depois em <b>Adicionar à Tela de Início</b>.</div><button class="x" type="button" id="instX" aria-label="Agora não">×</button>`;
+  el.hidden = false;
+  const ok = $('instOk'); if (ok) ok.onclick = async () => { const p = pedidoInst; pedidoInst = null; p.prompt(); try { await p.userChoice; } catch (e) {} faixaInstala(); };
+  $('instX').onclick = () => { localStorage.setItem('vbbf-inst-adiada', String(Date.now() + 3 * 864e5)); el.hidden = true; };
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedidoInst = e; faixaInstala(); });
+addEventListener('appinstalled', () => { pedidoInst = null; $('instala').hidden = true; });
+faixaInstala();
 start();
 }
 </script>
