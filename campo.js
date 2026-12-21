@@ -54,7 +54,7 @@
     if (!fazendaEscolhida) {
       return faixaEscritorio() + '<header class="c-top c-top-logo"><img class="logo-g" src="logo-bbf.png" alt="Brasil BioFuels"><div><div class="c-tit">Entrega de CFF BBF</div><div class="c-sub">' + (doEscritorio() ? 'Escolha a fazenda (sem senha: você já entrou pelo escritório)' : 'Toque no nome da sua fazenda') + '</div></div></header>' +
         '<main class="c-body lista-faz">' +
-        DADOS.fazendas.map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
+        Cadastro.ativas().map(f => '<button class="btn btn-lista" onclick="Campo.escolherFazenda(\'' + f.id + '\')"><b>' + E(f.nome) + '</b><small>Polo ' + E(f.polo) + '</small></button>').join('') +
         (doEscritorio() ? '' : '<button class="link-sair" onclick="App.setModo(\'escritorio\')">Sou do escritório</button>') +
         '</main>';
     }
@@ -170,7 +170,7 @@
     qtd += '</div>';
     const cards = r.caixasLista.map((c, i) => '<div class="cx-card"><div class="cx-tit">📦 CAIXA ' + (i + 1) + '</div>' +
       (varios ? '<label class="cx-lbl"><span>De quem é?</span><select class="cx-sel' + (c.arrendatario ? '' : ' vazio') + '" onchange="Campo.setArr(' + i + ',this.value)"><option value="">— toque para escolher —</option>' +
-        f.arrendatarios.map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select></label>' : '') +
+        Cadastro.comAtual(f.arrendatarios, c.arrendatario).map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select></label>' : '') +
       '<label class="cx-lbl"><span>Número da caixa <span class="opc opc-imp">coloque o número</span></span><input class="cx-num" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="ex.: 112388" value="' + E(c.numero) + '" oninput="Campo.setNum(' + i + ',this.value)"></label></div>').join('');
     const falta = t && !caixasProntas();
     return topo(titulo(), 'Passo 2 de 4', 'App.ir(\'c_p1\')') + '<main class="c-body">' + dots(2) +

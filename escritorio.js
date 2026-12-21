@@ -26,7 +26,7 @@
   }
   function cab(sub) {
     return '<header class="e-top"><div class="e-marca"><img src="logo-bbf.png" alt="Brasil BioFuels"><div>Entrega de CFF BBF <span>Painel do escritório</span></div></div>' +
-      '<div class="e-acoes">' + sinoAprovacoes() + (sub || '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>' : '') + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
+      '<div class="e-acoes">' + sinoAprovacoes() + (sub || '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="Cad.abrir()" title="Fazendas, arrendatários, transportadoras e equipe">📋 Cadastros</button><button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>' : '') + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
   }
 
   function sinoAprovacoes() {
@@ -214,7 +214,7 @@
     return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="Esc.cancelarDireto()">‹ VOLTAR AOS PEDIDOS</button>' +
       '<h2>＋ Atendimento direto</h2><div class="e-dica">Caminhão programado pela logística, sem pedido da fazenda. Depois de criado, segue o processo normal: anexar NF e GTV, enviar e entrar no Excel. A fazenda vê o pedido e recebe os documentos no app.</div></div>' +
       '<div class="det det-novo"><section class="det-col"><h3>Fazenda e destino</h3>' +
-      '<label>Fazenda<select data-k="dfaz" onchange="Esc.setDireto(\'fazendaId\',this.value)">' + opt('', '— escolher —', !d.fazendaId) + DADOS.fazendas.map(x => opt(x.id, x.nome + ' · ' + x.polo, d.fazendaId === x.id)).join('') + '</select></label>' +
+      '<label>Fazenda<select data-k="dfaz" onchange="Esc.setDireto(\'fazendaId\',this.value)">' + opt('', '— escolher —', !d.fazendaId) + Cadastro.ativas().map(x => opt(x.id, x.nome + ' · ' + x.polo, d.fazendaId === x.id)).join('') + '</select></label>' +
       '<label>Destino<select data-k="ddest" onchange="Esc.setDireto(\'destino\',this.value)">' + opt('', '— escolher —', !d.destino) + Object.keys(Regras.DESTINOS).map(k => opt(k, destinoNome(k), d.destino === k)).join('') + '</select></label>' +
       '<label>Dia<input data-k="ddia" type="date" value="' + E(d.data) + '" onchange="Esc.setDireto(\'data\',this.value)"></label>' +
       '<label>Transportador<select data-k="dtr" onchange="Esc.setDireto(\'transportador\',this.value)">' + opt('', '— escolher —', !d.transportador) + DADOS.transportadores.map(t => opt(t, t, d.transportador === t)).join('') + '</select></label>' +
@@ -279,7 +279,7 @@
     const arrs = f.arrendatarios || [], nCx = (p.caixasLista || []).length;
     // Arrendatário da caixa: com mais de um na fazenda, dá para escolher (vale para caixa incluída aqui).
     const arrCx = (c, k) => arrs.length > 1 && !trava
-      ? '<select class="cx-arr' + (c.arrendatario ? '' : ' falta-ind') + '" onchange="Esc.setArrCaixa(\'' + p.id + '\',' + k + ',this.value)"><option value="">— de quem é? —</option>' + arrs.map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select>'
+      ? '<select class="cx-arr' + (c.arrendatario ? '' : ' falta-ind') + '" onchange="Esc.setArrCaixa(\'' + p.id + '\',' + k + ',this.value)"><option value="">— de quem é? —</option>' + Cadastro.comAtual(arrs, c.arrendatario).map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select>'
       : E(c.arrendatario);
     const caixasInputs = (p.caixasLista || []).map((c, k) => '<div class="cx"><span>Caixa ' + (k + 1) + ' · ' + arrCx(c, k) +
       (!trava && nCx > 1 ? ' <button class="cx-x" title="Excluir esta caixa" onclick="Esc.excluirCaixa(\'' + p.id + '\',' + k + ')">✖ excluir</button>' : '') + '</span>' +
@@ -311,7 +311,7 @@
       '<label>Dia<input data-k="data" type="date" value="' + E(p.data) + '" onchange="Esc.setCampo(\'' + p.id + '\',\'data\',this.value)"' + dis + '></label>' +
       '<label>Toneladas<input data-k="ton" type="number" min="1" step="1" value="' + p.toneladas + '" onchange="Esc.setCampo(\'' + p.id + '\',\'toneladas\',this.value)"' + dis + '></label>' +
       '<label>Placa<input data-k="placa" value="' + E(p.placa) + '" placeholder="ABC-1D23" maxlength="8" onchange="Esc.setCampo(\'' + p.id + '\',\'placa\',this.value)"' + dis + '></label>' +
-      '<label>Transportador<select onchange="Esc.setCampo(\'' + p.id + '\',\'transportador\',this.value)"' + dis + '><option value="">— escolher —</option>' + DADOS.transportadores.map(t => '<option' + (p.transportador === t ? ' selected' : '') + '>' + E(t) + '</option>').join('') + '</select></label>' +
+      '<label>Transportador<select onchange="Esc.setCampo(\'' + p.id + '\',\'transportador\',this.value)"' + dis + '><option value="">— escolher —</option>' + Cadastro.comAtual(DADOS.transportadores, p.transportador).map(t => '<option' + (p.transportador === t ? ' selected' : '') + '>' + E(t) + '</option>').join('') + '</select></label>' +
       '<div class="lbl">Caixas (' + p.caixas + ') — coloque o nº de cada caixa <small>(sem nº sai TBD no Excel)</small></div>' + caixasInputs.join('') + '</section>' +
       '<section class="det-col"><h3>Documentos</h3>' +
       '<div class="lbl">Nota fiscal</div>' + p.nfs.map((d, k) => docLinha('NF', d, k)).join('') + drop('NF') +
@@ -616,10 +616,10 @@
   // Aprovador que quer alterar: liberação direta, registrada do mesmo jeito.
   const MOTIVOS = ['GTV vencida (nova GTV)', 'Carga mudou de indústria (nova NF)', Regras.MOTIVO_CANCELAR, 'Outro motivo'];
   // Janela com formulário; enviar(valores) faz o trabalho e devolve a mensagem de erro (ou nada se deu certo).
-  function janela(titulo, corpo, botao, enviar) {
+  function janela(titulo, corpo, botao, enviar, classe) {
     return new Promise(ok => {
       const m = document.getElementById('modal');
-      m.innerHTML = '<form class="modal-box modal-aprov" autocomplete="off"><h3>' + titulo + '</h3>' + corpo +
+      m.innerHTML = '<form class="modal-box modal-aprov ' + (classe || '') + '" autocomplete="off"><h3>' + titulo + '</h3>' + corpo +
         '<p class="modal-erro" hidden></p><button class="btn btn-verde" type="submit">' + botao + '</button><button class="btn btn-cinza" type="button" data-r="0">CANCELAR</button></form>';
       m.hidden = false;
       const form = m.querySelector('form'), erro = m.querySelector('.modal-erro');
@@ -862,5 +862,5 @@
     App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
     if (Store.pedido(id)) App.render(); else App.ir('e_fila');
   }
-  window.Esc = { configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
+  window.Esc = { cab, janela, configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
 })();

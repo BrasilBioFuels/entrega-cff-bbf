@@ -290,3 +290,28 @@ input,select{ font:inherit; }
 .erro-serv .btn-e{ margin-top:8px; }
 .btn-e-vermelho{ background:#c0392b; color:#fff; border:0; }
 #versao-nova{position:fixed;top:0;left:0;right:0;z-index:9999;padding:12px 16px;border:0;background:#f5b800;color:#1d1d1d;font-family:inherit;font-weight:700;font-size:16px;line-height:1.3;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+/* Aba Cadastros (21/12/2026) */
+.cad{ display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:16px; align-items:start; }
+.cad-box{ background:#fff; border:1px solid var(--linha); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
+.cad-tit{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+.cad-tit h3{ margin:0; font-size:17px; } .cad-tit h3 span{ color:var(--cinza); font-weight:600; font-size:14px; }
+.cad-tit .btn-e{ width:auto; margin:0; padding:8px 12px; font-size:14px; white-space:nowrap; }
+.cad-busca{ width:100%; box-sizing:border-box; padding:9px 10px; border:1px solid var(--linha); border-radius:8px; font-size:14px; margin-bottom:8px; }
+.cad-tab{ width:100%; border-collapse:collapse; font-size:14px; }
+.cad-tab th{ text-align:left; font-size:12px; color:var(--cinza); padding:6px 8px; border-bottom:1px solid var(--linha); }
+.cad-tab td{ padding:9px 8px; border-bottom:1px solid var(--linha); vertical-align:top; }
+.cad-box small{ display:block; color:var(--cinza); font-size:12.5px; margin-top:2px; overflow-wrap:anywhere; }
+.cad-arr{ font-size:12.5px; line-height:1.5; }
+.cad-bts{ white-space:nowrap; text-align:right; } .cad-bts .link{ margin-left:10px; padding:4px 0; font-size:13.5px; }
+.cad-verm{ color:var(--verm); }
+.cad-item{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--linha); font-size:14px; }
+.cad-item > :first-child{ flex:1; min-width:0; }
+.cad-fora{ color:var(--cinza); }
+.cad-tag{ display:inline-block; margin-left:6px; background:#eef1ef; color:var(--cinza); border-radius:6px; padding:1px 7px; font-size:11.5px; font-weight:700; }
+.cad-alerta{ background:#fff4d6; color:#7a5800; }
+.modal-cad{ max-width:640px; max-height:92vh; overflow-y:auto; }
+.cad-2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.modal-aprov .cad-check{ flex-direction:row; align-items:center; gap:8px; } .modal-aprov .cad-check input{ width:20px; height:20px; }
+@media (max-width: 980px){ .cad{ grid-template-columns:minmax(0,1fr); } }
+@media (max-width: 560px){ .cad-tab thead{ display:none; } .cad-tab tr{ display:block; padding:8px 0; border-bottom:1px solid var(--linha); } .cad-tab td{ display:block; border:0; padding:3px 0; } .cad-bts{ text-align:left; } .cad-bts .link:first-child{ margin-left:0; } .cad-2{ grid-template-columns:1fr; } .cad-item{ flex-wrap:wrap; } }
+.cad{ margin-top:12px; } .modal-aprov.modal-cad textarea{ font-weight:400; }

@@ -29,8 +29,9 @@
   }
   function voltarAoPainel() { localStorage.removeItem('cff_ver_como'); estado.tela = null; render(); window.scrollTo(0, 0); }
   // Depois de um login bem-sucedido.
-  function entrou() {
-    const p = Nuvem.perfil();
+  async function entrou() {
+    await Cadastro.aposEntrar();
+    const p = Nuvem.perfil(); if (!p) return;
     Store.prepararUsuario(p.papel + ':' + (p.fazenda_id || p.email));
     estado.tela = null;
     try { history.replaceState({ tela: null, params: {} }, ''); } catch (e) { }
@@ -43,6 +44,7 @@
     await Nuvem.sair();
     localStorage.removeItem('cff_ver_como');
     Store.prepararUsuario(null);
+    Cadastro.esquecer();
     estado.tela = null; render(); window.scrollTo(0, 0);
   }
   function fazenda(id) { return DADOS.fazendas.find(f => f.id === id) || null; }
@@ -147,7 +149,8 @@
     window.addEventListener('cff-sincronizou', () => { renderSuave(); if (window.Campo) Campo.checarAviso(); });
     window.addEventListener('cff-recusado', e => { const p = Store.pedido(e.detail); toast('⚠ O servidor NÃO aceitou ' + (p && !Store.ehTemp(p.id) ? 'o pedido #' + p.id : 'um pedido novo') + ': ' + (p && p._erro || '') + '. A equipe não está vendo essa mudança — abra o pedido para resolver.', 'erro'); renderSuave(); });
     window.addEventListener('cff-conflito', e => { toast('O pedido #' + e.detail + ' foi alterado por outra pessoa ao mesmo tempo. A tela mostra a versão mais nova; confira e refaça se precisar.', 'alerta'); renderSuave(); });
-    window.addEventListener('cff-saiu', () => { toast('Sua sessão terminou. Entre de novo.', 'alerta'); estado.tela = null; render(); });
+    window.addEventListener('cff-cadastro', () => renderSuave());
+    window.addEventListener('cff-saiu', () => { Cadastro.esquecer(); toast('Sua sessão terminou. Entre de novo.', 'alerta'); estado.tela = null; render(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.Sinc.agendar(0); });
     // Outra aba do mesmo aparelho mudou os dados
     window.addEventListener('storage', e => { if (e.key === 'cff_pedidos') { renderSuave(); if (window.Campo) Campo.checarAviso(); } });
@@ -163,6 +166,7 @@
         setInterval(conferir, 10 * 60000);
       }).catch(() => {});
     }
+    Cadastro.iniciar();
     render();
     try { history.replaceState({ tela: estado.tela, params: estado.params }, ''); } catch (e) { }
     if (window.Nuvem && Nuvem.logado()) {

@@ -145,6 +145,16 @@
     perfil.aprovador = v; gravar(K.perfil, perfil); return true;
   }
 
+  // ---------- CADASTROS (21/12/2026)
+  // Sem login o servidor devolve só nome e polo das fazendas (tela de entrada).
+  async function cadastros() {
+    if (auth && perfil) return cad('cadastros');
+    const r = await bruto('/rest/v1/rpc/cadastros', { method: 'POST', json: {} });
+    if (!r.ok) throw await msgErro(r);
+    return r.json();
+  }
+  async function cad(nome, json) { const t = await (await rpc(nome, json || {})).text(); return t ? JSON.parse(t) : null; }
+
   // ---------- PDFs
   const cam = p => p.split('/').map(encodeURIComponent).join('/');
   async function subirPdf(caminho, blob) {
@@ -159,7 +169,7 @@
   window.Nuvem = {
     entrar, entrarFazenda, criarSenha, sair, carregarPerfil,
     logado: () => !!(auth && perfil), perfil: () => perfil,
-    baixarPedidos, baixarPedido, criarPedido, atualizarPedido, subirPdf, baixarPdf, solicitarAlteracao, decidirAlteracao, cancelarSolicitacao, souAprovador, conferirAprovador,
+    baixarPedidos, baixarPedido, criarPedido, atualizarPedido, subirPdf, baixarPdf, solicitarAlteracao, decidirAlteracao, cancelarSolicitacao, souAprovador, conferirAprovador, cadastros, cad,
     ErroNuvem, _senhaFazenda: senhaFazenda
   };
 })();
