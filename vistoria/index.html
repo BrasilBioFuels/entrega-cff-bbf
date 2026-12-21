@@ -150,7 +150,7 @@ canvas.sig{width:100%;height:150px;background:#fff;border:1px solid var(--line);
 .dash{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-top:16px}
 @media(max-width:860px){.dash{grid-template-columns:minmax(0,1fr)}}
 .mapw{background:var(--palm);border-radius:16px;padding:12px;color:#fff}
-.mapw svg{width:100%;height:auto;display:block}
+.mapw svg{width:100%;height:auto;display:block;border-radius:10px;margin-top:8px;background:#1d3a26}
 .bars .r{display:grid;grid-template-columns:8em minmax(0,1fr) 3em;gap:8px;align-items:center;margin:6px 0;font-size:14px}
 .bars .r div{height:14px;border-radius:7px;background:var(--soft)}
 .bars .r div i{display:block;height:100%;border-radius:7px;background:var(--palm2)}
@@ -795,12 +795,20 @@ function painelHTML() {
   const FG = F.filter(f => f.lat != null && f.lng != null); const lats = FG.length ? FG.map(f => f.lat) : [0, 1], lngs = FG.length ? FG.map(f => f.lng) : [0, 1];
   const [a0, a1, o0, o1] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
   const Wd = 640, Hd = 420, P = 30;
-  const X = g => P + (g - o0) / (o1 - o0) * (Wd - 2 * P), Y = l => P + (a1 - l) / (a1 - a0) * (Hd - 2 * P);
+  // projeção Web Mercator (igual à das imagens de satélite), com zoom fracionário para caber no quadro
+  const mx = g => (g + 180) / 360 * 256, my = l => { const s = Math.sin(l * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256; };
+  const zf = Math.min(13, Math.log2(Math.min((Wd - 2 * P) / Math.max(1e-6, mx(o1) - mx(o0)), (Hd - 2 * P) / Math.max(1e-6, my(a0) - my(a1)))));
+  const k = 2 ** zf, ox = (mx(o0) + mx(o1)) / 2 * k - Wd / 2, oy = (my(a0) + my(a1)) / 2 * k - Hd / 2;
+  const X = g => mx(g) * k - ox, Y = l => my(l) * k - oy;
+  const zt = Math.max(1, Math.min(17, Math.ceil(zf))), ts = 256 * k / 2 ** zt; const tiles = [];
+  if (FG.length) for (let ty = Math.floor(oy / ts); ty <= Math.floor((oy + Hd) / ts); ty++) for (let tx = Math.floor(ox / ts); tx <= Math.floor((ox + Wd) / ts); tx++)
+    if (ty >= 0 && ty < 2 ** zt) tiles.push(`<image href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zt}/${ty}/${((tx % 2 ** zt) + 2 ** zt) % 2 ** zt}" x="${(tx * ts - ox).toFixed(1)}" y="${(ty * ts - oy).toFixed(1)}" width="${(ts + 0.6).toFixed(1)}" height="${(ts + 0.6).toFixed(1)}" preserveAspectRatio="none"/>`);
   const cor = f => { if (!/Produz|Ativa/.test(f.st)) return '#7d8b82'; const u = ult[f.id]; if (!u) return '#f87171'; const d = (pd(t) - pd(u)) / 864e5; return d <= 7 ? '#4ade80' : d <= 21 ? '#fbbf24' : '#f87171'; };
   const polos = {}; FG.forEach(f => { (polos[f.polo] = polos[f.polo] || []).push(f); });
   const map = `<svg viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Mapa das fazendas por dias desde a última visita">
-    ${Object.entries(polos).map(([p, l]) => { const cx = l.reduce((s, f) => s + X(f.lng), 0) / l.length, cy = Math.min(...l.map(f => Y(f.lat))) - 16; return `<text x="${cx}" y="${Math.max(14, cy)}" fill="#cfe6d6" font-size="14" font-weight="700" text-anchor="middle">${esc(p)}</text>`; }).join('')}
-    ${FG.map(f => `<circle cx="${X(f.lng).toFixed(1)}" cy="${Y(f.lat).toFixed(1)}" r="${(4 + Math.sqrt(f.area) / 9).toFixed(1)}" fill="${cor(f)}" stroke="#0b2e18" stroke-width="1.5"><title>${esc(f.nome)} · ${esc(f.st)} · última visita ${ult[f.id] ? br(ult[f.id]) : 'nenhuma'}</title></circle>`).join('')}
+    ${tiles.join("")}${tiles.length ? `<rect width="${Wd}" height="${Hd}" fill="#000" opacity=".18"/><text x="${Wd - 6}" y="${Hd - 6}" fill="#fff" opacity=".8" font-size="10" text-anchor="end">Imagens: Esri, Maxar, Earthstar Geographics</text>` : ""}
+    ${Object.entries(polos).map(([p, l]) => { const cx = l.reduce((s, f) => s + X(f.lng), 0) / l.length, cy = Math.min(...l.map(f => Y(f.lat))) - 16; return `<text x="${cx}" y="${Math.max(14, cy)}" fill="#fff" stroke="#0b2e18" stroke-width="3" paint-order="stroke" font-size="14" font-weight="700" text-anchor="middle">${esc(p)}</text>`; }).join('')}
+    ${FG.map(f => `<circle cx="${X(f.lng).toFixed(1)}" cy="${Y(f.lat).toFixed(1)}" r="${(4 + Math.sqrt(f.area) / 9).toFixed(1)}" fill="${cor(f)}" stroke="#0b2e18" stroke-width="2"><title>${esc(f.nome)} · ${esc(f.st)} · última visita ${ult[f.id] ? br(ult[f.id]) : 'nenhuma'}</title></circle>`).join('')}
   </svg>
   <div class="row" style="font-size:13px;gap:14px;margin-top:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ade80"></i> visitada há até 7 dias</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fbbf24"></i> 8 a 21 dias</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f87171"></i> mais de 21 dias</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8b82"></i> sem operação</span></div>`;
   const maxF = Math.max(1, ...Object.values(porFis)); const maxC = Math.max(1, ...Object.values(porCat));
