@@ -779,7 +779,23 @@ function renderGestao() {
   if (gTab === 'rel') h += relHTML();
   if (gTab === 'cad') h += cadHTML(u);
   $('app').innerHTML = h;
+  if (gTab === "painel") ajustaMapa();
 }
+// o mapa do painel acompanha a altura da coluna da direita (no celular fica quase quadrado)
+let MAPA_R = 0.66;
+function ajustaMapa() {
+  const w = document.querySelector(".mapw"), sv = w?.querySelector("svg"), lado = w?.nextElementSibling;
+  if (!sv || !sv.clientWidth) return;
+  let r = 0.9;
+  if (lado && getComputedStyle(w.parentElement).gridTemplateColumns.split(" ").length > 1 && lado.lastElementChild) {
+    const top = w.getBoundingClientRect().top, lado_h = lado.lastElementChild.getBoundingClientRect().bottom - lado.getBoundingClientRect().top;
+    const resto = w.lastElementChild.getBoundingClientRect().bottom + 12 - top - sv.getBoundingClientRect().height;
+    r = (lado_h - resto) / sv.clientWidth;
+  }
+  r = Math.max(0.66, Math.min(1.6, r));
+  if (Math.abs(r - MAPA_R) > 0.02) { MAPA_R = r; render(); }
+}
+let mapaT; addEventListener("resize", () => { clearTimeout(mapaT); mapaT = setTimeout(() => { if (document.querySelector(".mapw")) ajustaMapa(); }, 250); });
 function painelHTML() {
   const t = hoje(); const ini = addD(t, -30);
   const vs = enviadas().filter(v => v.data >= ini);
@@ -794,7 +810,7 @@ function painelHTML() {
   const ult = {}; enviadas().forEach(v => { if (!ult[v.faz] || ult[v.faz] < v.data) ult[v.faz] = v.data; });
   const FG = F.filter(f => f.lat != null && f.lng != null); const lats = FG.length ? FG.map(f => f.lat) : [0, 1], lngs = FG.length ? FG.map(f => f.lng) : [0, 1];
   const [a0, a1, o0, o1] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
-  const Wd = 640, Hd = 420, P = 30;
+  const Wd = 640, Hd = Math.round(640 * MAPA_R), P = 30;
   // projeção Web Mercator (igual à das imagens de satélite), com zoom fracionário para caber no quadro
   const mx = g => (g + 180) / 360 * 256, my = l => { const s = Math.sin(l * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256; };
   const zf = Math.min(13, Math.log2(Math.min((Wd - 2 * P) / Math.max(1e-6, mx(o1) - mx(o0)), (Hd - 2 * P) / Math.max(1e-6, my(a0) - my(a1)))));
