@@ -165,7 +165,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:var(--soft)}
 .wk .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;min-height:96px;display:flex;flex-direction:column;gap:4px}
 .wk .c.today{border-color:var(--fruit)}
 .pv{font-size:13px;border-radius:8px;padding:5px 7px;background:var(--soft);border-left:4px solid var(--mut)}
-.pv.realizada{border-color:var(--ok)}.pv.nao{border-color:var(--bad)}.pv.planejada{border-color:var(--palm2)}.pv.extra{border-color:var(--fruit)}
+.pv.realizada{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}.pv.nao{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card))}.pv.planejada{border-color:light-dark(#9ca3a0,#6b7570);background:light-dark(#f0f1f0,#1c2420)}.pv.extra{border-color:var(--fruit);background:color-mix(in srgb,var(--fruit) 10%,var(--card))}
 .add{border:1px dashed var(--line);background:none;border-radius:8px;min-height:32px;font-size:13px;color:var(--mut);margin-top:auto}
 dialog{border:0;border-radius:18px;padding:0;max-width:min(560px,94vw);width:100%;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0008}
@@ -495,6 +495,7 @@ async function baixar() {
 let LG = {passo: 'entrar', erro: '', uid: localStorage.getItem('vbbf_ultimo') || '', nomes: null};
 const fmtCel = s => { const d = String(s || '').replace(/\D/g, '').replace(/^55(?=\d{11}$)/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}` : s || ''; };
 const ERROS = {nao_confere: 'Senha não confere.', inativo: 'Acesso desativado. Fale com a gestão.',
+  so_master: "Só o usuário master pode alterar gestão e master ou mudar o papel de alguém.", voce_mesmo: "Isso não pode ser feito no seu próprio acesso.", so_gestao: "Só a gestão pode fazer isso.",
   senha_fraca: 'A senha precisa ter de 4 a 30 caracteres, sem espaço.', nome_existe: 'Já existe uma pessoa com esse nome.',
   ja_configurado: 'O app já foi configurado. Escolha seu nome e digite a senha.', nome: 'Informe o nome.', rede: 'Sem conexão com o servidor. Verifique o sinal.', servidor: 'O servidor falhou. Tente de novo em instantes.'};
 function erroTxt(j) {
@@ -859,7 +860,7 @@ function planHTML() {
   <div class="row" style="margin-bottom:12px;flex-wrap:wrap;align-items:end">
     <div><label class="l" for="pfis" style="margin-top:0">Ver a agenda de</label><select class="f" id="pfis" style="width:auto"><option value="">Todos os fiscais</option>${FISC.map(f => `<option value="${f.id}" ${ver === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select></div>
     <span class="grow"></span><button class="btn fr" data-a="addplano" data-v="${ver}|">+ Agendar visita</button></div>
-  <p class="mut" style="margin-top:0">Escolha o fiscal, o dia e o horário. A visita aparece na agenda do dia dele assim que o celular pegar sinal. Toque numa visita planejada para mudar; × tira da agenda. Verde: feita. Vermelho: não feita, com motivo. Laranja: visita extra incluída pelo fiscal.</p>
+  <p class="mut" style="margin-top:0">Escolha o fiscal, o dia e o horário. A visita aparece na agenda do dia dele assim que o celular pegar sinal. Toque numa visita planejada para mudar; × tira da agenda. Cinza: planejada, ainda não feita. Verde: feita. Vermelho: não feita, com motivo. Laranja: visita extra incluída pelo fiscal.</p>
   ${FISC.length ? `<div class="scroll"><div class="wk"><div></div>${dias.map(d => `<div class="h">${DOW[pd(d).getDay()]} ${br(d)}</div>`).join('')}
   ${linhas.map(f => `<div class="h">${esc(f.nome)}</div>${dias.map(d => cell(f.id, d)).join('')}`).join('')}</div></div>` : '<div class="card mut">Nenhum fiscal ativo cadastrado. Cadastre em Cadastros › Equipe.</div>'}`;
 }
@@ -909,8 +910,8 @@ function cadHTML(u) {
   const l = F.filter(f => !q || f.nome.toLowerCase().includes(q) || f.polo.toLowerCase().includes(q) || f.arr.join(' ').toLowerCase().includes(q));
   return `<div class="dash" style="margin-top:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
   <div><div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Fazendas e parcelas</h2><input type="search" id="cq" style="max-width:280px" placeholder="Buscar" value="${esc(S.view.cq || '')}">${['master', 'gestao'].includes(u.papel) ? '<button class="btn sm" data-a="fzEd">+ Fazenda</button>' : ''}</div>
-  <div class="card scroll" style="padding:4px 8px"><table class="stack"><thead><tr><th>Fazenda</th><th>Polo</th><th>Situação</th><th>Parcelas</th><th>Arrendatário(s)</th></tr></thead><tbody>
-  ${l.map(f => `<tr${['master', 'gestao'].includes(u.papel) ? ` class="cl" data-a="fzEd" data-v="${esc(f.id)}" title="Toque para editar"` : ''}><td><b>${esc(f.nome)}</b><div class="mut">${esc(f.id)} · ${f.area} ha</div></td><td>${esc(f.polo)}</td><td>${esc(f.st || 'A definir')}<div class="mut">${esc(f.op || '')}</div></td><td>${parc(f).length}</td><td>${f.arr.length ? f.arr.map(esc).join('<br>') : '<span class="mut">sem cadastro</span>'}</td></tr>`).join('')}
+  <div class="card scroll" style="padding:4px 8px"><table class="stack"><thead><tr><th>Fazenda</th><th>Polo</th><th>Situação</th><th>Parcelas</th><th>Arrendatário(s)</th>${["master", "gestao"].includes(u.papel) ? "<th></th>" : ""}</tr></thead><tbody>
+  ${l.map(f => `<tr${['master', 'gestao'].includes(u.papel) ? ` class="cl" data-a="fzEd" data-v="${esc(f.id)}" title="Toque para editar"` : ''}><td><b>${esc(f.nome)}</b><div class="mut">${esc(f.id)} · ${f.area} ha</div></td><td>${esc(f.polo)}</td><td>${esc(f.st || 'A definir')}<div class="mut">${esc(f.op || '')}</div></td><td>${parc(f).length}</td><td>${f.arr.length ? f.arr.map(esc).join('<br>') : '<span class="mut">sem cadastro</span>'}</td>${["master", "gestao"].includes(u.papel) ? `<td><button class="btn alt sm" data-a="fzEd" data-v="${esc(f.id)}">Editar</button></td>` : ""}</tr>`).join('')}
   </tbody></table></div></div>
   <div>${equipeHTML(u)}
   <div class="card mut">Fazendas e parcelas: planilha de status das fazendas. Arrendatários: planilha de estimativas. ${['master', 'gestao'].includes(u.papel) ? 'Toque numa fazenda para editar nome, polo, área, coordenadas, arrendatários e parcelas. As mudanças chegam aos celulares em até 6 horas, ou na hora em que a pessoa tocar no botão de sinal no topo da tela.' : 'Para corrigir o cadastro, fale com a gestão.'}</div></div></div>`;
@@ -990,11 +991,11 @@ function equipeHTML(u) {
   return `<div class="row" style="margin-bottom:10px"><h2 class="grow" style="font-size:26px">Equipe</h2><button class="btn sm" data-a="eqNova">+ Pessoa</button></div>
   <div class="card">${!l ? `<p class="mut">${EQV === 'erro' || !online() ? 'A lista de acessos precisa de sinal. <button class="btn alt sm" data-a="eqRecarrega">Tentar de novo</button>' : 'Carregando…'}</p>` + EQ.map(e => `<div class="row q"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div>`).join('')
     : l.map(e => `<div class="q"><div class="row"><b class="grow">${esc(e.nome)}</b><span class="tag">${PAPEL[e.papel]}</span></div><div class="row" style="margin-top:6px"><span class="grow"></span>${st(e)}</div>
-      <div class="row" style="margin-top:8px">${u.papel === 'master' && e.user_id !== A.user ? `<button class="btn alt sm" data-a="eqAtivo" data-v="${e.user_id}" data-ativo="${e.ativo ? 0 : 1}">${e.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}</div></div>`).join('')}</div>`;
+      <div class="row" style="margin-top:8px">${u.papel === "master" || e.papel === "fiscal" ? `<button class="btn sm" data-a="eqEd" data-v="${e.user_id}">Editar</button>` : ""}${u.papel === 'master' && e.user_id !== A.user ? `<button class="btn alt sm" data-a="eqAtivo" data-v="${e.user_id}" data-ativo="${e.ativo ? 0 : 1}">${e.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}</div></div>`).join('')}</div>`;
 }
 const campoSenha = (id, rot) => `<label class="l" for="${id}">${rot}</label><input type="text" id="${id}" maxlength="30" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`;
 function eqNova() {
-  $('dlgIn').innerHTML = `<h2 style="font-size:22px">Nova pessoa na equipe</h2><p class="mut">O nome aparece na lista da tela de entrada. A senha não pode ser trocada depois: confira antes de salvar.</p>
+  $('dlgIn').innerHTML = `<h2 style="font-size:22px">Nova pessoa na equipe</h2><p class="mut">O nome aparece na lista da tela de entrada. Passe a senha para a pessoa. Se ela esquecer, use <b>Editar</b> na lista da equipe.</p>
   <label class="l" for="eqNome">Nome</label><input type="text" id="eqNome" autocomplete="off">
   <label class="l" for="eqPap">Papel</label><select class="f" id="eqPap"><option value="fiscal">Fiscal (faz as vistorias)</option><option value="gestao">Gestão (vê tudo, planeja a agenda)</option>${me().papel === 'master' ? '<option value="master">Usuário master</option>' : ''}</select>
   ${campoSenha('eqSen', 'Senha (4 a 30 caracteres, sem espaço)')}
@@ -1018,6 +1019,46 @@ async function eqAtivo(id, ativar, b) {
   b.disabled = true; const j = await funcao('acessos', {acao: ativar ? 'reativar' : 'desativar', user_id: id}, true); b.disabled = false;
   if (j.status !== 200) { toast(erroTxt(j)); return; }
   toast(ativar ? 'Acesso reativado' : 'Acesso desativado'); EQV = null; render(); sync();
+}
+// editar pessoa: nome, papel (só master) e senha. Gestão edita só fiscais.
+function eqEd(id) {
+  const e = (Array.isArray(EQV) ? EQV : []).find(x => x.user_id === id); if (!e) return;
+  const master = me().papel === 'master', mudaPapel = master && id !== A.user;
+  $('dlgIn').innerHTML = `<div class="qhead"><h2 style="font-size:22px">Editar ${esc(e.nome)}</h2><button class="btn alt sm" data-a="fecha">Fechar</button></div>
+  <h3 style="font-size:17px;margin:12px 0 0">Dados</h3>
+  <label class="l" for="edNome">Nome (aparece na tela de entrada)</label><input type="text" id="edNome" value="${esc(e.nome)}" autocomplete="off">
+  <label class="l" for="edPap">Papel</label><select class="f" id="edPap" ${mudaPapel ? '' : 'disabled'}>${Object.entries(PAPEL).map(([k, l]) => `<option value="${k}" ${k === e.papel ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  ${mudaPapel ? '' : `<p class="mut" style="margin:4px 0 0">${master ? 'Você não pode mudar o seu próprio papel.' : 'Só o usuário master muda o papel.'}</p>`}
+  <div id="edErro" class="erro" role="alert"></div>
+  <button class="btn" style="margin-top:12px" data-a="eqSalva" data-v="${id}">Salvar dados</button>
+  <h3 style="font-size:17px;margin:22px 0 0;border-top:1px solid var(--line);padding-top:14px">Senha</h3>
+  <p class="mut" style="margin:4px 0 0">Para quem esqueceu a senha ou ficou bloqueado. A senha antiga para de funcionar na hora.</p>
+  ${campoSenha('edSen', 'Nova senha (4 a 30 caracteres, sem espaço)')}
+  <div id="edSenErro" class="erro" role="alert"></div>
+  <button class="btn fr" style="margin-top:10px" data-a="eqSenha" data-v="${id}" data-modo="definir">Definir nova senha</button>
+  <p class="mut" style="margin:16px 0 4px">Ou deixe a pessoa criar a senha dela no próximo acesso. Até ela entrar, quem escolher esse nome na tela de entrada cria a senha.</p>
+  <button class="btn alt" data-a="eqSenha" data-v="${id}" data-modo="liberar">Liberar para a pessoa criar a senha</button>`;
+  $('dlg').classList.remove('wide'); if (!$('dlg').open) $('dlg').showModal();
+}
+async function eqSalva(id, b) {
+  const nome = $('edNome').value.replace(/\s+/g, ' ').trim(), papel = $('edPap').value; const E = $('edErro'); E.textContent = '';
+  if (!nome) { E.textContent = 'Informe o nome.'; return; }
+  b.disabled = true; b.textContent = 'Salvando…';
+  const j = await funcao('acessos', {acao: 'editar', user_id: id, nome, papel}, true);
+  b.disabled = false; b.textContent = 'Salvar dados';
+  if (j.status !== 200) { E.textContent = erroTxt(j); return; }
+  $('dlg').close(); toast('Dados de ' + nome + ' salvos.'); EQV = null; render(); sync();
+}
+async function eqSenha(id, modo, b) {
+  const e = (Array.isArray(EQV) ? EQV : []).find(x => x.user_id === id); if (!e) return;
+  const E = $('edSenErro'); E.textContent = ''; const senha = $('edSen').value.trim();
+  if (modo === 'definir' && !/^\S{4,30}$/.test(senha)) { E.textContent = ERROS.senha_fraca; $('edSen').focus(); return; }
+  if (modo === 'liberar' && !confirm('Liberar ' + e.nome + ' para criar uma senha nova? A senha atual para de funcionar agora.')) return;
+  const t = b.textContent; b.disabled = true; b.textContent = 'Salvando…';
+  const j = await funcao('acessos', {acao: 'senha', modo, user_id: id, senha: modo === 'definir' ? senha : ''}, true);
+  b.disabled = false; b.textContent = t;
+  if (j.status !== 200) { E.textContent = erroTxt(j); return; }
+  $('dlg').close(); toast(modo === 'definir' ? 'Senha nova gravada. Passe para ' + e.nome + '.' : e.nome + ' vai criar a senha no próximo acesso.'); EQV = null; render();
 }
 
 // ---------- foto ampliada
@@ -1336,6 +1377,9 @@ document.addEventListener('click', async e => {
   else if (a === 'fzEd') fzEd(v);
   else if (a === 'fzSalva') fzSalva(v, b);
   else if (a === 'eqCriar') eqCriar(b);
+  else if (a === "eqEd") eqEd(v);
+  else if (a === "eqSalva") eqSalva(v, b);
+  else if (a === "eqSenha") eqSenha(v, b.dataset.modo, b);
   else if (a === 'eqAtivo') eqAtivo(v, b.dataset.ativo === '1', b);
   else if (a === 'eqRecarrega') { EQV = null; render(); }
   else if (a === 'gtab') { gTab = v; render(); }
@@ -1348,7 +1392,7 @@ document.addEventListener('click', async e => {
   else if (a === 'descartar') { W = null; S.rascunho = null; save(); fTab = 'agenda'; render(); }
   else if (a === 'tipo') { W.tipo = v; W.step = W.faz ? 3 : 2; saveDraft(); render(); }
   else if (a === 'faz') { W.faz = v; W.sel = []; W.step = 3; saveDraft(); render(); scrollTo(0, 0); }
-  else if (a === 'parc') { const f = FX[W.faz]; const i = W.sel.findIndex(x => x.p === v); if (i >= 0) W.sel.splice(i, 1); else W.sel.push({p: v, arr: f.arr.length === 1 ? f.arr[0] : f.arr.length === 0 ? 'Sem arrendatário cadastrado' : (S.mapa?.[W.faz + '|' + v] || '')}); saveDraft(); render(); }
+  else if (a === 'parc') { const f = FX[W.faz]; const i = W.sel.findIndex(x => x.p === v); if (i >= 0) W.sel.splice(i, 1); else W.sel.push({p: v, arr: f.arr.length === 1 ? f.arr[0] : f.arr.length === 0 ? 'Sem arrendatário cadastrado' : (f.arr.includes(S.mapa?.[W.faz + "|" + v]) ? S.mapa[W.faz + "|" + v] : "")}); saveDraft(); render(); }
   else if (a === "ir4") { W.step = 3.5; W.df = W.df || {}; S.mapa = S.mapa || {}; W.sel.forEach(x => S.mapa[W.faz + '|' + x.p] = x.arr); saveDraft(); render(); scrollTo(0, 0); }
   else if (a === "irParc") { if (dfFalta(W.df).length) { toast("Responda as 4 perguntas da fazenda."); return; } W.step = 4; W.cur = 0; saveDraft(); render(); scrollTo(0, 0); }
   else if (a === "corrigirDF") { W.step = 3.5; W.fix = true; saveDraft(); render(); const el = $("df-" + v); if (el) { el.scrollIntoView({block: "center"}); el.classList.add("alvo"); setTimeout(() => el.classList.remove("alvo"), 2500); $("df" + v)?.focus({preventScroll: true}); } }
