@@ -233,6 +233,10 @@ const ITENS = [
   {n:22, c:'cff', t:'Qualidade do corte', k:'nivel', cst:1}
 ];
 const itensDe = tipo => tipo === 'mensal' ? ITENS : ITENS.filter(i => i.cst);
+// Dados da fazenda: valem para a fazenda toda, respondidos uma vez por visita, antes das parcelas (mensal e constante)
+const DFQ = [['ciclo', 'Qual o ciclo de corte?', 'dias', 'Ciclo de corte (dias)', 365], ['corte', 'Qual a mão de obra disponível para o corte?', 'quantidade de pessoas', 'Mão de obra corte (pessoas)', 999],
+  ['carr', 'Qual a mão de obra disponível para carreamento?', 'quantidade de pessoas', 'Mão de obra carreamento (pessoas)', 999], ['trat', 'Qual a quantidade de tratores disponíveis para a operação?', '', 'Tratores disponíveis', 99]];
+const dfFalta = df => DFQ.filter(([k]) => df?.[k] === undefined || df[k] === '');
 const MOTIVOS = ['Ramal intransitável / chuva','Veículo indisponível','Arrendatário ausente','Remanejado pela gestão','Problema de saúde','Outro'];
 
 // ---------- util
@@ -612,7 +616,7 @@ function pegaGPS() {
   navigator.geolocation.getCurrentPosition(p => { if (W !== alvo) return; W.gps = {lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), prec: Math.round(p.coords.accuracy), em: new Date().toISOString()}; saveDraft(); const g = $('gpsTxt'); if (g) g.textContent = gpsTxt(W.gps); }, () => {}, {enableHighAccuracy: true, timeout: 30000, maximumAge: 120000});
 }
 const gpsTxt = g => g ? 'GPS registrado (precisão de ' + g.prec + ' m)' : 'GPS: aguardando posição (deixe a localização ligada)';
-function stepsBar() { return `<div class="steps">${[1,2,3,4,5].map(i => `<span class="${i <= W.step ? 'on' : ''}"></span>`).join('')}</div>`; }
+function stepsBar() { return `<div class="steps">${[1,2,3,3.5,4,5].map(i => `<span class="${i <= W.step ? 'on' : ''}"></span>`).join('')}</div>`; }
 function wizardHTML() {
   if (!W) return `<h2 style="font-size:28px;margin:8px 0 12px">Nova visita</h2><p class="mut">Comece pela agenda do dia ou registre uma visita fora da agenda.</p><button class="btn fr" style="width:100%" data-a="extra">Começar visita extra</button>`;
   const f = FX[W.faz];
@@ -636,6 +640,12 @@ function wizardHTML() {
       ${multi ? W.sel.map((x, i) => `<label class="l" for="arr${i}">Parcela ${esc(x.p)}</label><select class="f" id="arr${i}" data-a="arr" data-v="${i}"><option value="">Escolha o arrendatário…</option>${f.arr.map(a => `<option ${a === x.arr ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>${S.mapa?.[f.id + '|' + x.p] && !x.arr ? '' : ''}`).join('') : ''}
     </div>` : ''}
     <div class="sticky"><button class="btn fr grow" data-a="ir4" ${!W.sel.length || W.sel.some(x => !x.arr) ? 'disabled' : ''}>Abrir checklist</button></div>`;
+  }
+  if (W.step === 3.5) {
+    const d = W.df = W.df || {}; const falta = dfFalta(d).length;
+    return head + opBanner(f) + `<h2 style="font-size:26px;margin-bottom:4px">Dados da fazenda</h2><p class="mut" style="margin:0 0 10px">Responda uma vez para a fazenda toda, antes de começar as parcelas.</p>
+    <div class="card">${DFQ.map(([k, t, u, , mx], i) => `<div class="q" id="df-${k}"><label class="t" for="df${k}" style="display:block">${i + 1}. ${esc(t)}${u ? ` <span class="mut" style="font-weight:400">(${esc(u)})</span>` : ""}</label><input type="number" inputmode="numeric" min="0" max="${mx}" step="1" id="df${k}" style="margin-top:8px;max-width:200px" data-a="df" data-v="${k}" value="${esc(d[k] ?? "")}"></div>`).join("")}</div>
+    <div class="sticky"><button class="btn fr grow" id="dfBtn" data-a="${W.fix ? "ir5" : "irParc"}" ${falta ? "disabled" : ""}>${W.fix ? "Voltar ao encerramento" : "Começar parcela " + esc(W.sel[0].p)}</button></div>`;
   }
   if (W.step === 4) {
     const x = W.sel[W.cur]; const r = W.resp[x.p] = W.resp[x.p] || {};
@@ -701,15 +711,17 @@ function pendencias() {
     if (isNC(it, a)) { ncs++; if (!a.obs) pend.push({pi, p: x.p, it, tipo: 'obs'}); }
   }));
   pend.sort((a, b) => (a.tipo === 'obs' ? 0 : 1) - (b.tipo === 'obs' ? 0 : 1) || a.pi - b.pi || a.it.n - b.it.n);
+  const df = dfFalta(W.df); falt += df.length;
   const fim = [];
   if (!W.parecer.trim()) fim.push(['parecer', 'Parecer geral do fiscal']);
   if (!W.ass.fiscal) fim.push(['sigF', 'Assinatura do fiscal']);
   if (!W.ausente) { if (!W.nomes.arr.trim()) fim.push(['nArr', 'Nome de quem assina pelo arrendatário']); if (!W.ass.arr) fim.push(['sigA', 'Assinatura do arrendatário']); }
-  return {pend, fim, falt, ncs, total: pend.length + fim.length};
+  return {pend, df, fim, falt, ncs, total: df.length + pend.length + fim.length};
 }
 function pendBoxHTML(P) {
   if (!P.total) return `<div class="card" style="border-color:var(--ok)"><b style="color:var(--ok)">Tudo preenchido.</b> <span class="mut">Pode concluir a visita.</span></div>`;
   return `<div class="card"><b>O que falta (${P.total})</b><p class="mut" style="margin:2px 0 8px">Toque no botão para ir direto ao campo.</p>
+  ${P.df.map(([k, t]) => `<div class="row pendl"><span class="tag warn">Responder</span><span class="grow"><b>Dados da fazenda</b> · ${esc(t)}</span><button class="btn sm" data-a="corrigirDF" data-v="${k}">Corrigir</button></div>`).join("")}
   ${P.pend.map(x => `<div class="row pendl"><span class="tag ${x.tipo === 'obs' ? 'bad' : 'warn'}">${x.tipo === 'obs' ? 'Descrever' : 'Responder'}</span><span class="grow"><b>Parcela ${esc(x.p)}</b> · ${x.it.n}. ${esc(x.it.t.replace('{rl}', 'Reserva Legal'))}${x.m ? `<br><span style="color:var(--bad)">${esc(x.m)}</span>` : ''}</span><button class="btn sm" data-a="corrigir" data-v="${x.pi}" data-n="${x.it.n}">Corrigir</button></div>`).join('')}
   ${P.fim.map(([id, t]) => `<div class="row pendl"><span class="tag warn">Preencher</span><span class="grow"><b>Encerramento</b> · ${t}</span><button class="btn sm" data-a="irCampo" data-v="${id}">Ir ao campo</button></div>`).join('')}</div>`;
 }
@@ -829,6 +841,7 @@ function verVisita(id) {
   $('dlgIn').innerHTML = `<div class="qhead"><h2 style="font-size:24px">${esc(fname(v.faz))}</h2><button class="btn alt sm" data-a="fecha">Fechar</button></div>
   <div class="row passo" style="margin:4px 0 8px"><span class="grow">${la.every(a => envA.has(a)) ? '<b style="color:var(--ok)">Relatório enviado ao arrendatário.</b>' : envA.size ? `Relatório enviado a ${envA.size} de ${la.length} arrendatários.` : 'Relatório ainda não enviado ao arrendatário.'}</span><button class="btn sm" data-a="relatorio" data-v="${v.id}" data-de="g">Relatório em PDF</button></div>
   <p class="mut">${br(v.data)} ${esc(v.hora)} · checklist ${v.tipo} · ${esc(EX[v.fiscal]?.nome)}${v.plano ? ' · planejada' : ' · extra'}${v.gps ? ` · <a href="https://www.google.com/maps?q=${v.gps.lat},${v.gps.lng}" target="_blank" rel="noopener">local no mapa</a>` : ''}</p>
+  ${v.df && DFQ.some(([k]) => v.df[k] !== undefined && v.df[k] !== "") ? `<h3 style="font-size:17px;margin:14px 0 4px">Dados da fazenda</h3><table><tbody>${DFQ.map(([k, , , l]) => `<tr><td>${esc(l)}</td><td style="white-space:nowrap"><b>${esc(v.df[k] ?? "-")}</b></td></tr>`).join("")}</tbody></table>` : ""}
   ${v.parcelas.map(x => `<h3 style="font-size:17px;margin:14px 0 4px">Parcela ${esc(x.p)} <span class="mut">· ${esc(x.arr)}</span></h3>
     <table><tbody>${its.map(it => { const a = v.resp[x.p]?.[it.n] || {}; const nc = isNC(it, a); const val = it.k === 'cx' ? (a.cx ? (TCX.every(([k]) => !(+a.cx[k]?.q)) ? 'Sem caixas' : TCX.filter(([k]) => +a.cx[k]?.q).map(([k, l]) => l + ' ' + a.cx[k].q + (nums(a.cx[k].n).length ? ': nº ' + nums(a.cx[k].n).join(', ') : '')).join(' · ')) : '-') : ((RESP(it, a) || '-') + (it.k === 'neg' && a.v === 'S' && a.q ? ': ' + a.q : '')); return `<tr><td style="width:2.5em">${it.n}</td><td>${esc(it.t.replace('{rl}', 'reserva legal'))}${a.obs ? `<div class="mut">${esc(a.obs)}</div>` : ''}${a.t ? `<div class="mut">${esc(a.t)}</div>` : ''}${a.fotos?.length ? `<div class="thumbs">${a.fotos.map(s => `<img ${SRC(s)} alt="">`).join('')}</div>` : ''}</td><td style="white-space:nowrap"><span class="tag ${nc ? 'bad' : 'ok'}">${esc(val)}</span></td></tr>`; }).join('')}</tbody></table>`).join('')}
   <h3 style="font-size:17px;margin:14px 0 4px">Parecer do fiscal</h3><p>${esc(v.parecer || '-')}</p>
@@ -1269,8 +1282,8 @@ async function gerarExcel() {
     ['Por fiscal'], ['Fiscal', 'Visitas', 'Não conformidades', 'Conformidade (%)'],
     ...Object.entries(porP).map(([k, b]) => [fis(k), b.v, b.n, pct(b.ok, b.tot)])
   ];
-  const visitas = [['Data', 'Hora', 'Fiscal', 'Polo', 'Fazenda', 'Checklist', 'Origem', 'Parcelas', 'Arrendatário(s)', 'Atividades', 'Itens avaliados', 'Não conformidades', 'Conformidade (%)', 'Parecer do fiscal', 'Assinou pelo arrendatário', 'Enviada em'],
-    ...vs.map(v => { const c = conf(v); return [D(v.data), v.hora, fis(v.fiscal), polo(v.faz), fname(v.faz), v.tipo, v.plano ? 'Planejada' : 'Extra', v.parcelas.map(x => x.p).join(', '), [...new Set(v.parcelas.map(x => x.arr))].join('; '), v.parcelas.map(x => x.p + ': ' + (atvDe(v.resp[x.p]?.[17]).join(', ') || '-')).join(' | '), c.tot, ncCount(v), pct(c.ok, c.tot), v.parecer || '', v.nomes?.arr || '', v.enviadoEm || '']; })];
+  const visitas = [['Data', 'Hora', 'Fiscal', 'Polo', 'Fazenda', 'Checklist', 'Origem', 'Parcelas', 'Arrendatário(s)', 'Atividades', ...DFQ.map(q => q[3]), 'Itens avaliados', 'Não conformidades', 'Conformidade (%)', 'Parecer do fiscal', 'Assinou pelo arrendatário', 'Enviada em'],
+    ...vs.map(v => { const c = conf(v); return [D(v.data), v.hora, fis(v.fiscal), polo(v.faz), fname(v.faz), v.tipo, v.plano ? 'Planejada' : 'Extra', v.parcelas.map(x => x.p).join(', '), [...new Set(v.parcelas.map(x => x.arr))].join('; '), v.parcelas.map(x => x.p + ': ' + (atvDe(v.resp[x.p]?.[17]).join(', ') || '-')).join(' | '), ...DFQ.map(([k]) => v.df?.[k] ?? ""), c.tot, ncCount(v), pct(c.ok, c.tot), v.parecer || '', v.nomes?.arr || '', v.enviadoEm || '']; })];
   const respostas = [['Data', 'Fiscal', 'Polo', 'Fazenda', 'Parcela', 'Arrendatário', 'Checklist', 'Nº item', 'Categoria', 'Item', 'Ref. contratual', 'Resposta', 'Situação', 'Quantidade', 'Atividades', 'Observação', 'Fotos']];
   const caixas = [['Data', 'Fiscal', 'Fazenda', 'Parcela', 'Arrendatário', 'Tipo de caixa', 'Ordem', 'Nº da caixa']];
   vs.forEach(v => v.parcelas.forEach(x => itensDe(v.tipo).forEach(it => {
@@ -1293,7 +1306,7 @@ async function gerarExcel() {
     X.utils.book_append_sheet(wb, ws, nome);
   };
   add('Resumo', resumo, [30, 26, 10, 10, 18, 16], false);
-  add('Visitas', visitas, [11, 7, 16, 11, 22, 11, 10, 22, 34, 34, 10, 10, 12, 40, 22, 18], true);
+  add("Visitas", visitas, [11, 7, 16, 11, 22, 11, 10, 22, 34, 34, 14, 16, 18, 12, 10, 10, 12, 40, 22, 18], true);
   add('Respostas', respostas, [11, 16, 11, 22, 9, 34, 11, 8, 24, 60, 16, 12, 14, 10, 24, 40, 6], true);
   add('Caixas', caixas, [11, 16, 22, 9, 34, 12, 7, 12], true);
   add('Não conformidades', naoconf, [11, 16, 11, 22, 9, 34, 8, 24, 60, 10, 40, 14, 16, 11, 10], true);
@@ -1331,12 +1344,14 @@ document.addEventListener('click', async e => {
   else if (a === 'naofeita') naoFeita(v);
   else if (a === 'salvanao') { const p = S.plano.find(x => x.id === v); const m = $('nm').value; const j = $('nj').value.trim(); if (m === 'Outro' && !j) { toast('Explique o motivo.'); return; } p.status = 'nao'; p.motivo = m; p.just = j; filaPoe({op: 'nao', id: p.id, motivo: m, just: j}); $('dlg').close(); render(); toast('Justificativa registrada'); }
   else if (a === 'fecha') $('dlg').close();
-  else if (a === 'voltar') { if (W.step === 4 && W.cur > 0) W.cur--; else W.step = Math.max(1, W.step - 1); saveDraft(); render(); scrollTo(0, 0); }
+  else if (a === 'voltar') { if (W.step === 4 && W.cur > 0) W.cur--; else if (W.step === 4) W.step = 3.5; else if (W.step === 3.5) W.step = 3; else W.step = Math.max(1, W.step - 1); saveDraft(); render(); scrollTo(0, 0); }
   else if (a === 'descartar') { W = null; S.rascunho = null; save(); fTab = 'agenda'; render(); }
   else if (a === 'tipo') { W.tipo = v; W.step = W.faz ? 3 : 2; saveDraft(); render(); }
   else if (a === 'faz') { W.faz = v; W.sel = []; W.step = 3; saveDraft(); render(); scrollTo(0, 0); }
   else if (a === 'parc') { const f = FX[W.faz]; const i = W.sel.findIndex(x => x.p === v); if (i >= 0) W.sel.splice(i, 1); else W.sel.push({p: v, arr: f.arr.length === 1 ? f.arr[0] : f.arr.length === 0 ? 'Sem arrendatário cadastrado' : (S.mapa?.[W.faz + '|' + v] || '')}); saveDraft(); render(); }
-  else if (a === 'ir4') { W.step = 4; W.cur = 0; S.mapa = S.mapa || {}; W.sel.forEach(x => S.mapa[W.faz + '|' + x.p] = x.arr); saveDraft(); render(); scrollTo(0, 0); }
+  else if (a === "ir4") { W.step = 3.5; W.df = W.df || {}; S.mapa = S.mapa || {}; W.sel.forEach(x => S.mapa[W.faz + '|' + x.p] = x.arr); saveDraft(); render(); scrollTo(0, 0); }
+  else if (a === "irParc") { if (dfFalta(W.df).length) { toast("Responda as 4 perguntas da fazenda."); return; } W.step = 4; W.cur = 0; saveDraft(); render(); scrollTo(0, 0); }
+  else if (a === "corrigirDF") { W.step = 3.5; W.fix = true; saveDraft(); render(); const el = $("df-" + v); if (el) { el.scrollIntoView({block: "center"}); el.classList.add("alvo"); setTimeout(() => el.classList.remove("alvo"), 2500); $("df" + v)?.focus({preventScroll: true}); } }
   else if (a === 'cur') { W.cur = +v; saveDraft(); render(); scrollTo(0, 0); }
   else if (a === 'corrigir') {
     W.step = 4; W.cur = +v; W.fix = true; saveDraft(); render();
@@ -1388,6 +1403,7 @@ document.addEventListener('input', e => {
   if (el.id === 'cq') { S.view.cq = el.value; const p = el.selectionStart; render(); const n = $('cq'); n.focus(); n.setSelectionRange(p, p); return; }
   if ((el.id === 'rtel' || el.id === 'rmail') && RV) { S.contatos = S.contatos || {}; const c = S.contatos[RV.arr] = S.contatos[RV.arr] || {}; c[el.id === 'rtel' ? 'tel' : 'email'] = el.value.trim(); filaPoe({op: 'contato', chave: 'ct:' + RV.arr, row: {arrendatario: RV.arr, tel: c.tel || '', email: c.email || ''}}); return; }
   if (!W || !a) return;
+  if (a === "df") { const k = el.dataset.v, mx = DFQ.find(q => q[0] === k)[4]; W.df = W.df || {}; W.df[k] = el.value === "" ? "" : Math.max(0, Math.min(mx, parseInt(el.value, 10) || 0)); saveDraft(); const bt = $("dfBtn"); if (bt) bt.disabled = dfFalta(W.df).length > 0; return; }
   const r = W.resp[W.sel[W.cur]?.p]; const n = +el.dataset.n;
   if (a === 'qtd') { r[n].q = el.value; }
   else if (a === 'txt') { r[n].t = el.value; }
@@ -1435,7 +1451,7 @@ function naoFeita(id) {
 function concluir() {
   const P = pendencias(); if (P.total) { toast('Ainda faltam ' + P.total + ' pendência(s).'); refreshFim(); return; }
   const d = new Date();
-  const v = {id: uid(), tipo: W.tipo, fiscal: S.user, faz: W.faz, data: ymd(d), hora: pad(d.getHours()) + ':' + pad(d.getMinutes()), inicio: W.inicio, gps: W.gps || null, parcelas: W.sel, resp: W.resp, parecer: W.parecer, ass: W.ass, nomes: W.nomes, ausente: !!W.ausente, sync: 'pendente', plano: W.plano};
+  const v = {id: uid(), tipo: W.tipo, fiscal: S.user, faz: W.faz, data: ymd(d), hora: pad(d.getHours()) + ':' + pad(d.getMinutes()), inicio: W.inicio, gps: W.gps || null, parcelas: W.sel, resp: W.resp, df: W.df || {}, parecer: W.parecer, ass: W.ass, nomes: W.nomes, ausente: !!W.ausente, sync: 'pendente', plano: W.plano};
   S.visitas.push(v);
   if (W.plano) { const p = S.plano.find(x => x.id === W.plano); if (p) { p.status = 'realizada'; p.visita = v.id; } }
   else S.plano.push({id: 'x-' + v.id, data: v.data, fiscal: S.user, faz: v.faz, tipo: v.tipo, status: 'realizada', extra: true, visita: v.id, obs: ''});
