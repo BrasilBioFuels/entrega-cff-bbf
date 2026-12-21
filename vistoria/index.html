@@ -42,6 +42,7 @@ main{padding:16px max(16px,3vw) 96px;max-width:1240px;margin:0 auto}
 .tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--soft);border:1px solid var(--line)}
 .opb{background:#fff7ec;border:2px solid var(--fruit);border-radius:14px;padding:10px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}.opf{font-size:17px}.opk{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:700}.opv{font-size:20px;color:var(--fruit)}.opv.s{font-size:14px}
 .tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}
+tr.semplano td{background:light-dark(#fde4e2,#3a1514)} .def{color:var(--bad)} .semplano-leg{color:var(--bad);font-weight:600}
 input[type=text],input[type=number],input[type=date],input[type=time],input[type=search],select.f,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;min-height:48px}
 textarea{min-height:80px}
 label.l{display:block;font-size:14px;font-weight:600;margin:12px 0 6px}
@@ -930,15 +931,17 @@ function salvaPlano(id) {
   $('dlg').close(); render();
   toast((id ? 'Agenda atualizada' : 'Visita agendada') + ': ' + EX[fis].nome + ', ' + br(data) + ' às ' + hora + (choque ? '. Atenção: já há outra visita nesse horário.' : ''));
 }
+// pendência ainda sem plano de ação: falta responsável ou ações
+const semPlano = s => s.st !== 'Resolvida' && (!s.resp || !s.acoes);
 function ncHTML() {
   const l = todasNC(); const st = S.view.ncst ?? 'abertas';
   const f = l.filter(n => st === 'todas' || (st === 'abertas' ? n.s.st !== 'Resolvida' : n.s.st === 'Resolvida'));
   return `<div class="row" style="margin-bottom:12px"><h2 class="grow" style="font-size:28px">Não conformidades e plano de ação</h2>
     <select class="f" id="ncst" style="width:auto"><option value="abertas" ${st === 'abertas' ? 'selected' : ''}>Abertas e em tratamento</option><option value="resolvidas" ${st === 'resolvidas' ? 'selected' : ''}>Resolvidas</option><option value="todas" ${st === 'todas' ? 'selected' : ''}>Todas</option></select></div>
-  <p class="mut" style="margin-top:0">Toda resposta fora do padrão vira uma pendência. Toque nela para definir responsável, prazo e ações. Para concluir, informe a data de conclusão e as evidências. O fiscal confere na visita seguinte.</p>
+  <p class="mut" style="margin-top:0">Toda resposta fora do padrão vira uma pendência. Toque nela para definir responsável, prazo e ações. Para concluir, informe a data de conclusão e explique as evidências. O fiscal confere na visita seguinte. <span class="semplano-leg">Em vermelho: plano de ação ainda não definido.</span></p>
   <div class="card scroll" style="padding:4px 8px"><table class="stack"><thead><tr><th>Data</th><th>Fazenda / parcela</th><th>Arrendatário</th><th>Item</th><th>Responsável</th><th>Prazo</th><th>Situação</th><th></th></tr></thead><tbody>
-  ${f.slice(0, 150).map(n => { const atr = n.s.st !== 'Resolvida' && n.s.prazo && n.s.prazo < hoje(); return `<tr class="cl" data-a="ncEd" data-v="${esc(n.id)}" title="Toque para abrir o plano de ação"><td>${br(n.v.data)}</td><td><b>${esc(fname(n.v.faz))}</b> · ${esc(n.x.p)}</td><td>${esc(n.x.arr)}</td><td>${n.it.n}. ${esc(n.it.t.replace('{rl}', 'reserva legal'))}${n.a.obs ? `<div class="mut">${esc(n.a.obs)}</div>` : ''}${n.s.acoes ? `<div style="margin-top:4px"><b>Ações:</b> ${esc(n.s.acoes)}</div>` : ''}</td>
-  <td>${n.s.resp ? esc(n.s.resp) : '<span class="mut">definir</span>'}</td><td ${atr ? 'style="color:var(--bad);font-weight:700"' : ''}>${n.s.prazo ? br(n.s.prazo) : '<span class="mut">definir</span>'}${atr ? '<div style="font-size:12px">atrasada</div>' : ''}</td>
+  ${f.slice(0, 150).map(n => { const atr = n.s.st !== 'Resolvida' && n.s.prazo && n.s.prazo < hoje(); return `<tr class="cl${semPlano(n.s) ? ' semplano' : ''}" data-a="ncEd" data-v="${esc(n.id)}" title="Toque para abrir o plano de ação"><td>${br(n.v.data)}</td><td><b>${esc(fname(n.v.faz))}</b> · ${esc(n.x.p)}</td><td>${esc(n.x.arr)}</td><td>${n.it.n}. ${esc(n.it.t.replace('{rl}', 'reserva legal'))}${n.a.obs ? `<div class="mut">${esc(n.a.obs)}</div>` : ''}${n.s.acoes ? `<div style="margin-top:4px"><b>Ações:</b> ${esc(n.s.acoes)}</div>` : ''}</td>
+  <td>${n.s.resp ? esc(n.s.resp) : '<b class="def">definir</b>'}${n.s.st !== 'Resolvida' && !n.s.acoes ? '<div class="def" style="font-size:12px">sem ações</div>' : ''}</td><td ${atr ? 'style="color:var(--bad);font-weight:700"' : ''}>${n.s.prazo ? br(n.s.prazo) : '<span class="mut">definir</span>'}${atr ? '<div style="font-size:12px">atrasada</div>' : ''}</td>
   <td><span class="tag ${n.s.st === 'Resolvida' ? 'ok' : n.s.st === 'Aberta' ? 'bad' : ''}">${n.s.st}</span>${n.s.st === 'Resolvida' && n.s.fim ? `<div class="mut" style="font-size:12px">concluída em ${br(n.s.fim)}</div>` : ''}</td>
   <td><button class="btn alt sm" data-a="ncEd" data-v="${esc(n.id)}">Plano de ação</button></td></tr>`; }).join('')}
   </tbody></table></div>`;
@@ -947,7 +950,7 @@ function ncHTML() {
 let NCE = null;
 function ncEd(id) {
   const n = todasNC().find(x => x.id === id); if (!n) return;
-  NCE = {id, n, st: n.s.st, fotos: [...(n.s.fotos || [])]};
+  NCE = {id, n, st: n.s.st};
   ncDlg();
   $('dlg').classList.remove('wide'); if (!$('dlg').open) $('dlg').showModal();
 }
@@ -964,34 +967,21 @@ function ncDlg() {
   <label class="l" for="ncA">Ações para conclusão</label><textarea id="ncA" rows="3" maxlength="1000" placeholder="O que será feito para resolver">${esc(val('ncA', s.acoes || ''))}</textarea>
   ${res ? `<h3 style="font-size:17px;margin:16px 0 0">Conclusão</h3>
   <label class="l" for="ncF">Data de conclusão</label><input type="date" id="ncF" max="${hoje()}" min="${n.v.data}" value="${esc(val('ncF', s.fim || hoje()))}">
-  <label class="l" for="ncE">Evidências</label><textarea id="ncE" rows="3" maxlength="1000" placeholder="Como foi comprovado que está resolvido">${esc(val('ncE', s.evid || ''))}</textarea>
-  <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">${NCE.fotos.map((f, i) => `<span style="position:relative;display:inline-block"><img data-nci="${i}" alt="Evidência ${i + 1}" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer" data-a="ncVer" data-v="${i}" src="${String(f).startsWith('st:') ? VAZIO : f}"><button class="btn alt sm" style="position:absolute;top:2px;right:2px;min-height:0;padding:0 7px" data-a="ncFotoX" data-v="${i}" aria-label="Tirar foto ${i + 1}">×</button></span>`).join('')}
-  ${NCE.fotos.length < 6 ? `<label class="foto">Foto da evidência<input type="file" accept="image/*" multiple id="ncFoto"></label>` : ''}</div>` : ''}
+  <label class="l" for="ncE">Evidências</label><textarea id="ncE" rows="3" maxlength="1000" placeholder="Explique como foi comprovado que está resolvido (ex.: conferido na visita de 20/12, caixas levadas ao ponto de coleta)">${esc(val('ncE', s.evid || ''))}</textarea>` : ''}
   <p class="erro" id="ncErr" role="alert"></p>
   <button class="btn" style="margin-top:12px;width:100%" data-a="ncSalva">${res ? 'Concluir não conformidade' : 'Salvar plano de ação'}</button>`;
-  NCE.fotos.forEach((f, i) => { if (String(f).startsWith('st:')) fotoDe(f).then(d => { const im = document.querySelector(`[data-nci="${i}"]`); if (d && im) im.src = d; }); });
 }
 async function ncSalva(b) {
   const {n, id} = NCE, err = m => { $('ncErr').textContent = m; };
   const st = $('ncS').value, resp = $('ncR').value.trim(), prazo = $('ncP').value || null, acoes = $('ncA').value.trim();
-  let fim = null, evid = '', fotos = [];
+  let fim = null, evid = ''; const fotos = n.s.fotos || [];
   if (st !== 'Aberta' && (!resp || !prazo || !acoes)) return err('Para tratar a não conformidade, preencha responsável, prazo e ações.');
   if (st === 'Resolvida') {
     fim = $('ncF').value; evid = $('ncE').value.trim();
     if (!fim) return err('Informe a data de conclusão.');
     if (fim > hoje()) return err('A data de conclusão não pode ser no futuro.');
     if (fim < n.v.data) return err('A data de conclusão não pode ser antes da visita.');
-    if (!evid) return err('Descreva as evidências da conclusão.');
-    const novas = NCE.fotos.filter(f => !String(f).startsWith('st:'));
-    if (novas.length && !online()) return err('Sem sinal: as fotos precisam de internet para serem enviadas.');
-    b.disabled = true; b.textContent = 'Enviando…';
-    try {
-      for (const f of NCE.fotos) {
-        if (String(f).startsWith('st:')) { fotos.push(f); continue; }
-        const p = A.user + '/nc/' + id.replace(/[^A-Za-z0-9-]/g, '_') + '-' + Date.now() + '-' + fotos.length + '.jpg';
-        await subirFoto(p, f); FOTOS.set(p, f); fotos.push('st:' + p);
-      }
-    } catch (e) { b.disabled = false; b.textContent = 'Concluir não conformidade'; return err('Não consegui enviar as fotos. Tente de novo.'); }
+    if (!evid) return err('Explique as evidências da conclusão.');
   }
   const cur = {...n.s, st, resp, prazo, acoes, fim, evid, fotos};
   S.nc[id] = cur;
@@ -1393,6 +1383,26 @@ function carregaXlsx() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
   return xlsxLib = xlsxLib || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsxLib = null; no(new Error('lib')); }; document.head.append(s); });
 }
+// pinta linhas de uma aba de vermelho claro (o SheetJS gratuito não grava cores, então ajusta o XML do arquivo)
+function pintaLinhas(X, buf, aba, linhas) {
+  if (!linhas.length || aba < 1) return buf;
+  try {
+    const Z = X.CFB, z = Z.read(new Uint8Array(buf), {type: 'array'}), td = new TextDecoder(), te = new TextEncoder();
+    const le = p => td.decode(Z.find(z, p).content);
+    const grava = (p, s) => { const f = Z.find(z, p), b = te.encode(s); f.content = b; f.size = b.length; };
+    let st = le('/xl/styles.xml');
+    const nf = (st.match(/<fill>/g) || []).length;
+    st = st.replace(/<fills count="\d+">/, '<fills count="' + (nf + 1) + '">').replace('</fills>', '<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill></fills>');
+    const bloco = st.match(/<cellXfs count="\d+">([\s\S]*?)<\/cellXfs>/), xfs = bloco[1].match(/<xf\b[^>]*?(\/>|>[\s\S]*?<\/xf>)/g);
+    const mapa = {}, novos = [];
+    const verm = i => { if (mapa[i] == null) { mapa[i] = xfs.length + novos.length; novos.push((xfs[i] || xfs[0]).replace(/ fillId="\d+"/, '').replace(/ applyFill="\d"/, '').replace('<xf ', '<xf fillId="' + nf + '" applyFill="1" ')); } return mapa[i]; };
+    const ws = '/xl/worksheets/sheet' + aba + '.xml', quero = new Set(linhas);
+    const sh = le(ws).replace(/<row r="(\d+)"[\s\S]*?<\/row>/g, (row, r) => !quero.has(+r) ? row : row.replace(/<c r="([A-Z]+\d+)"( s="(\d+)")?/g, (c, ref, x, s) => '<c r="' + ref + '" s="' + verm(+(s || 0)) + '"'));
+    st = st.replace(bloco[0], '<cellXfs count="' + (xfs.length + novos.length) + '">' + xfs.join('') + novos.join('') + '</cellXfs>');
+    grava('/xl/styles.xml', st); grava(ws, sh);
+    return Z.write(z, {fileType: 'zip', type: 'array', compression: true});
+  } catch (e) { console.error(e); return buf; }
+}
 async function gerarExcel() {
   const msg = $('relMsg'); msg.textContent = 'Montando o arquivo…';
   let X; try { X = await carregaXlsx(); } catch (e) { msg.textContent = 'Não consegui carregar o gerador de Excel. Verifique a internet e tente de novo.'; return; }
@@ -1428,8 +1438,8 @@ async function gerarExcel() {
     respostas.push([D(v.data), fis(v.fiscal), polo(v.faz), fname(v.faz), x.p, x.arr, v.tipo, it.n, C[it.c], it.t.replace('{rl}', RL[v.faz] ? RL[v.faz] + ' ha' : 'conforme contrato'), it.r || '', resp, est, a.q !== undefined && a.q !== '' ? +a.q : '', it.k === 'atv' ? atvDe(a).join(', ') : a.t || '', a.obs || '', a.fotos?.length || 0]);
   })));
   const t = hoje();
-  const naoconf = [['Data', 'Fiscal', 'Polo', 'Fazenda', 'Parcela', 'Arrendatário', 'Nº item', 'Categoria', 'Item', 'Resposta', 'Observação do fiscal', 'Situação', 'Responsável', 'Prazo', 'Ações para conclusão', 'Concluída em', 'Evidências', 'Fotos de evidência', 'Dias em aberto'],
-    ...ncs.map(n => [D(n.v.data), fis(n.v.fiscal), polo(n.v.faz), fname(n.v.faz), n.x.p, n.x.arr, n.it.n, C[n.it.c], n.it.t.replace('{rl}', 'Reserva Legal'), RESP(n.it, n.a), n.a.obs || '', n.s.st, n.s.resp || '', D(n.s.prazo), n.s.acoes || '', n.s.fim ? D(n.s.fim) : '', n.s.evid || '', (n.s.fotos || []).length, n.s.st === 'Resolvida' ? '' : Math.round((pd(t) - pd(n.v.data)) / 864e5)])];
+  const naoconf = [['Data', 'Fiscal', 'Polo', 'Fazenda', 'Parcela', 'Arrendatário', 'Nº item', 'Categoria', 'Item', 'Resposta', 'Observação do fiscal', 'Plano de ação', 'Situação', 'Responsável', 'Prazo', 'Prazo vencido', 'Ações para conclusão', 'Concluída em', 'Evidências da conclusão', 'Dias em aberto'],
+    ...ncs.map(n => [D(n.v.data), fis(n.v.fiscal), polo(n.v.faz), fname(n.v.faz), n.x.p, n.x.arr, n.it.n, C[n.it.c], n.it.t.replace('{rl}', 'Reserva Legal'), RESP(n.it, n.a), n.a.obs || '', n.s.st === 'Resolvida' ? 'Concluído' : semPlano(n.s) ? 'NÃO DEFINIDO' : 'Definido', n.s.st, n.s.resp || '', D(n.s.prazo), n.s.st !== 'Resolvida' && n.s.prazo && n.s.prazo < t ? 'Sim' : 'Não', n.s.acoes || '', n.s.fim ? D(n.s.fim) : '', n.s.evid || '',n.s.st === 'Resolvida' ? '' : Math.round((pd(t) - pd(n.v.data)) / 864e5)])];
   const agenda = [['Data', 'Fiscal', 'Polo', 'Fazenda', 'Checklist', 'Situação', 'Motivo', 'Justificativa', 'Orientação da gestão'],
     ...pl.map(p => [D(p.data), fis(p.fiscal), polo(p.faz), fname(p.faz), p.tipo, p.extra ? 'Extra (incluída pelo fiscal)' : p.status === 'realizada' ? 'Realizada' : p.status === 'nao' ? 'Não realizada' : p.data < t ? 'Atrasada' : 'Planejada', p.motivo || '', p.just || '', p.obs || ''])];
   const wb = X.utils.book_new();
@@ -1443,9 +1453,10 @@ async function gerarExcel() {
   add("Visitas", visitas, [11, 7, 16, 11, 22, 11, 10, 22, 34, 34, 14, 16, 18, 12, 10, 10, 12, 40, 22, 18], true);
   add('Respostas', respostas, [11, 16, 11, 22, 9, 34, 11, 8, 24, 60, 16, 12, 14, 10, 24, 40, 6], true);
   add('Caixas', caixas, [11, 16, 22, 9, 34, 12, 7, 12], true);
-  add('Não conformidades', naoconf, [11, 16, 11, 22, 9, 34, 8, 24, 60, 10, 40, 14, 16, 11, 40, 12, 40, 10, 10], true);
+  add('Não conformidades', naoconf, [11, 16, 11, 22, 9, 34, 8, 24, 60, 10, 40, 15, 14, 22, 11, 9, 50, 12, 50, 10], true);
   add('Agenda', agenda, [11, 16, 11, 22, 11, 24, 28, 40, 34], true);
-  const buf = X.write(wb, {bookType: 'xlsx', type: 'array', compression: true});
+  const semP = []; ncs.forEach((n, i) => { if (semPlano(n.s)) semP.push(i + 2); });
+  const buf = pintaLinhas(X, X.write(wb, {bookType: 'xlsx', type: 'array', compression: true}), wb.SheetNames.indexOf('Não conformidades') + 1, semP);
   const nome = 'vistorias_' + r.de + '_a_' + r.ate + '.xlsx';
   const dl = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : undefined;
   if (dl) {
@@ -1474,8 +1485,6 @@ document.addEventListener('click', async e => {
   else if (a === "eqSalva") eqSalva(v, b);
   else if (a === "ncEd") ncEd(v);
   else if (a === "ncSalva") ncSalva(b);
-  else if (a === "ncFotoX") { NCE.fotos.splice(+v, 1); ncDlg(); }
-  else if (a === "ncVer") abrirFoto(NCE.fotos, +v);
   else if (a === "eqSenha") eqSenha(v, b.dataset.modo, b);
   else if (a === 'eqAtivo') eqAtivo(v, b.dataset.ativo === '1', b);
   else if (a === 'eqRecarrega') { EQV = null; render(); }
@@ -1569,7 +1578,6 @@ document.addEventListener('change', async e => {
   if (el.id === 'pfis') { S.view.pfis = el.value; save(); render(); return; }
   if (el.id === "pper") { S.view.pper = el.value; save(); render(); return; }
   if (el.id === "ncS" && NCE) { NCE.st = el.value; ncDlg(); return; }
-  if (el.id === "ncFoto" && NCE) { for (const f of [...el.files].slice(0, 6 - NCE.fotos.length)) { const d = await fotoComprimir(f); if (d) NCE.fotos.push(d); } ncDlg(); return; }
   const RF = {rde: 'de', rate: 'ate', rfi: 'fis', rfz: 'faz', rtp: 'tipo'};
   if (RF[el.id]) { const r = relFiltro(); r[RF[el.id]] = el.value; if (r.de > r.ate) { if (el.id === 'rde') r.ate = r.de; else r.de = r.ate; } save(); render(); return; }
   if (el.id === 'vt') { filt.tipo = el.value; render(); return; }
