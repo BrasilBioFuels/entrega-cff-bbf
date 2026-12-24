@@ -306,7 +306,8 @@
       if (!p || p.status === 'cancelado') continue;
       const atuais = tipo === 'NF' ? p.nfs : p.gtvs;
       const achou = (atuais || []).some((n, i) => !(p.id === pedidoId && i === idx) && chave(n && n.numero) === k) ||
-        (p.docsRemovidos || []).some(d => d && d.substituido && d.tipo === tipo && chave(d.numero) === k);
+        // trocado numa alteração: continua usado para os OUTROS pedidos; o próprio pedido pode voltar para ele (24/12/2026)
+        (p.id !== pedidoId && (p.docsRemovidos || []).some(d => d && d.substituido && d.tipo === tipo && chave(d.numero) === k));
       if (achou) return p;
     }
     return null;
