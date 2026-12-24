@@ -22,8 +22,12 @@
     return '<div class="faixa-esc"><span>👤 ' + E(App.sessao().usuario) + (f ? ' · vendo como <b>Fazenda ' + E(f.nome) + '</b>' : ' · escolha uma fazenda') + '</span>' +
       (f ? '<button onclick="App.entrarComoFazenda(null)">Trocar fazenda</button>' : '') + '<button onclick="App.voltarAoPainel()">‹ Voltar ao painel</button></div>';
   }
-  function meus() { const f = fz(); return Store.pedidos().filter(p => f && p.fazendaId === f.id).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')); }
-  function novosDocs() { return meus().filter(p => p.status === 'enviado' && !p.avisoLido); }
+  // Atendimento direto com caixas de mais de uma fazenda: aparece para todas elas.
+  function meus() { const f = fz(); return Store.pedidos().filter(p => f && Regras.fazendasDo(p).indexOf(f.id) >= 0).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')); }
+  // "Documento novo" é marcado por fazenda quando o caminhão é de mais de uma.
+  function lido(p) { return Regras.fazendasDo(p).length > 1 ? (p.lidoPor || []).indexOf((fz() || {}).id) >= 0 : !!p.avisoLido; }
+  function marcarLido(p) { if (Regras.fazendasDo(p).length > 1) (p.lidoPor = p.lidoPor || []).push(fz().id); else p.avisoLido = true; Store.salvar(p); }
+  function novosDocs() { return meus().filter(p => p.status === 'enviado' && !lido(p)); }
   function topo(titulo, sub, voltar) {
     return faixaEscritorio() + '<header class="c-top">' + (voltar ? '<button class="c-voltar" onclick="' + voltar + '" aria-label="Voltar">‹</button>' : '') +
       '<div><div class="c-tit">' + E(titulo) + '</div>' + (sub ? '<div class="c-sub">' + E(sub) + '</div>' : '') + '</div><img class="c-logo" src="logo-bbf.png" alt="Brasil BioFuels"></header>';
@@ -315,11 +319,13 @@
 
   App.registrar('c_pedido', ({ id }) => {
     const p = Store.pedido(id); if (!p) { return topo('Pedido', '', 'App.ir(\'c_pedidos\')') + '<main class="c-body"><div class="vazio">Pedido não encontrado.</div></main>'; }
-    const varios = (App.fazenda(p.fazendaId) || { arrendatarios: [] }).arrendatarios.length > 1;
+    const multi = Regras.fazendasDo(p).length > 1;
+    const varios = multi || !!p.atendimentoDireto || (App.fazenda(p.fazendaId) || { arrendatarios: [] }).arrendatarios.length > 1;
+    const nomeFaz = c => (App.fazenda(Regras.fazendaDaCaixa(p, c)) || {}).nome || '';
     const pode = Regras.podeCancelar(p, 'fazenda');
     const linha = (r, v) => '<div class="conf-linha estatica"><span>' + r + '</span><b>' + v + '</b></div>';
     return topo(Store.ehTemp(p.id) ? 'Pedido (enviando…)' : 'Pedido nº ' + p.id, '','App.ir(\'c_pedidos\')') + '<main class="c-body"><div class="cartao-pills grande">' + pill(p) + '</div>' +
-      '<div class="conf">' + linha('Destino', destinoNome(p.destino)) + linha('Dia', App.dataCurta(p.data)) + linha(p.caixas + (p.caixas > 1 ? ' caixas' : ' caixa'), listaCaixasHtml(p.caixasLista || [], varios) + (varios ? '' : E((p.caixasLista[0] || {}).arrendatario || ''))) +
+      '<div class="conf">' + linha('Destino', destinoNome(p.destino)) + linha('Dia', App.dataCurta(p.data)) + linha(p.caixas + (p.caixas > 1 ? ' caixas' : ' caixa'), listaCaixasHtml(multi ? p.caixasLista.map(c => ({ numero: c.numero, arrendatario: nomeFaz(c) + ' · ' + c.arrendatario })) : p.caixasLista || [], varios) + (varios ? '' : E((p.caixasLista[0] || {}).arrendatario || ''))) +
       linha('Toneladas', p.toneladas + ' t') + linha('Placa', p.placa ? E(p.placa) : 'a definir') + (p.nfs.length ? linha('Nota fiscal', p.nfs.map(n => E(n.numero)).join(', ')) : '') + '</div>' +
       (p.status === 'enviado' ? '<button class="btn btn-xl btn-amarelo" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})"><span class="ico">📄</span>VER DOCUMENTO</button>' : '') +
       (p.status === 'aguardando' || p.status === 'documentos' || p.status === 'pronto' ? '<div class="dica-sub" style="text-align:center">' + (p.status === 'aguardando' ? 'O escritório ainda não começou este pedido.' : 'O escritório já está preparando a nota e a GTV.') + '</div>' : '') +
@@ -344,8 +350,8 @@
   App.registrar('c_docs', () => {
     const ps = meus().filter(p => p.status === 'enviado');
     return topo('Meus documentos', 'Nota + GTV de cada caminhão', 'App.ir(\'c_inicio\')') + '<main class="c-body">' +
-      (ps.length ? ps.map(p => '<button class="cartao doc ' + (p.avisoLido ? '' : 'novo') + '" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})">' +
-        '<div class="cartao-l1"><b>📄 ' + E(p.placa) + ' · ' + destinoNome(p.destino) + '</b>' + (p.avisoLido ? '' : '<span class="pill p-novo">NOVO</span>') + '</div>' +
+      (ps.length ? ps.map(p => '<button class="cartao doc ' + (lido(p) ? '' : 'novo') + '" onclick="App.ir(\'c_doc\',{id:\'' + p.id + '\'})">' +
+        '<div class="cartao-l1"><b>📄 ' + E(p.placa) + ' · ' + destinoNome(p.destino) + '</b>' + (lido(p) ? '' : '<span class="pill p-novo">NOVO</span>') + '</div>' +
         '<div class="cartao-l2">' + p.toneladas + ' t · NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' · ' + App.dataCurta(p.enviadoEm) + '</div></button>').join('')
         : '<div class="vazio">Nenhum documento ainda.<br>Quando o escritório enviar a nota e a GTV, elas aparecem aqui.</div>') + '</main>';
   });
@@ -353,10 +359,9 @@
   App.registrar('c_doc', ({ id }) => {
     const p = Store.pedido(id);
     if (!p || p.status !== 'enviado') return topo('Documento', '', 'App.ir(\'c_docs\')') + '<main class="c-body"><div class="vazio">Documento não disponível.</div></main>';
-    if (!p.avisoLido && !doEscritorio()) { p.avisoLido = true; Store.salvar(p); }   // escritório olhando não "lê" pela fazenda
-    const f = App.fazenda(p.fazendaId);
+    if (!lido(p) && !doEscritorio()) marcarLido(p);   // escritório olhando não "lê" pela fazenda
     return topo('Documento do caminhão', p.placa, 'App.ir(\'c_docs\')') + '<main class="c-body">' +
-      '<div class="doc-card"><b>📄 NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' + GTV ' + p.gtvs.map(n => E(n.numero)).join(', ') + '</b><br>' + E(f.nome) + ' → ' + destinoNome(p.destino) + ' · ' + p.toneladas + ' t<div class="doc-nome">' + E(App.nomeArquivoDe(p)) + '</div></div>' +
+      '<div class="doc-card"><b>📄 NF ' + p.nfs.map(n => E(n.numero)).join(', ') + ' + GTV ' + p.gtvs.map(n => E(n.numero)).join(', ') + '</b><br>' + E(App.nomeFazendas(p)) + ' → ' + destinoNome(p.destino) + ' · ' + p.toneladas + ' t<div class="doc-nome">' + E(App.nomeArquivoDe(p)) + '</div></div>' +
       '<button class="btn btn-xl btn-verde" onclick="Campo.doc(\'' + p.id + '\',\'abrir\')"><span class="ico">👁</span>ABRIR</button>' +
       '<button class="btn btn-xl btn-amarelo" onclick="Campo.doc(\'' + p.id + '\',\'whats\')"><span class="ico">💬</span>MANDAR NO WHATSAPP</button>' +
       (p.ordemColeta ? '<button class="btn btn-borda btn-m" onclick="Campo.doc(\'' + p.id + '\',\'coleta\')">📋 VER ORDEM DE COLETA</button>' : '') +

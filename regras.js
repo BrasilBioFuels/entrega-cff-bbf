@@ -7,7 +7,32 @@
     acara: { nome: 'Tauá Acará', arquivo: 'Taua Acara', excel: 'Tauá - ACARÁ', curto: 'Acará' },
     concordia: { nome: 'Tauá Concórdia', arquivo: 'Taua Concordia', excel: 'Tauá - Concórdia', curto: 'Concórdia' }
   };
-  const LOCAL_COLETA = 'Pátio industrial Moju'; // decisão do gestor, 02/12/2026: sempre o mesmo
+  const LOCAL_COLETA = 'Pátio industrial Moju'; // decisão do gestor, 02/12/2026: sempre o mesmo nos pedidos das fazendas
+  // Atendimento direto (gestor, 24/12/2026): cada caixa tem a sua fazenda (caixa.fazendaId) e o seu local de recolha
+  // (caixa.local). Já vem preenchido com "Faz. Nome" (gestor: "Faz. Amanda", "Faz. Kakuri", "Faz. Muniz Bucaia"). Se apagarem, o app pede.
+  function localPadrao(fazendaId, fazendas) {
+    const nome = ((fazendas || []).find(f => f.id === fazendaId) || {}).nome || fazendaId || '';
+    const t = String(nome).replace(/\//g, ' ').trim().split(/\s+/).map((w, i) => {
+      const m = w.toLocaleLowerCase('pt-BR');
+      return i && /^(d[aeo]s?|e)$/.test(m) ? m : m.charAt(0).toLocaleUpperCase('pt-BR') + m.slice(1);
+    }).join(' ');
+    return t ? 'Faz. ' + t : '';
+  }
+  const fazendaDaCaixa = (p, cx) => (cx && cx.fazendaId) || (p && p.fazendaId) || '';
+  // Fazendas do caminhão, sem repetir, na ordem das caixas. Pedido comum = só a fazenda do pedido.
+  function fazendasDo(p) {
+    const l = ((p && p.caixasLista) || []).map(c => fazendaDaCaixa(p, c)).filter(Boolean);
+    return l.length ? [...new Set(l)] : [p && p.fazendaId].filter(Boolean);
+  }
+  const nomeFazendas = (p, fazendas) => fazendasDo(p).map(id => ((fazendas || []).find(f => f.id === id) || {}).nome || id).join(' + ');
+  function localDaCaixa(p, cx, fazendas) {
+    if (!p.atendimentoDireto) return LOCAL_COLETA;
+    if (cx && cx.local !== undefined) return String(cx.local || '').trim();   // vazio = alguém apagou: precisa apontar
+    if (p.status === 'enviado') return LOCAL_COLETA;   // enviado antes de 24/12/2026: fica como saiu
+    return localPadrao(fazendaDaCaixa(p, cx), fazendas);
+  }
+  // Posições (0, 1, 2) das caixas ainda sem local de recolha.
+  const caixasSemLocal = p => ((p && p.caixasLista) || []).map((c, i) => localDaCaixa(p, c) ? -1 : i).filter(i => i >= 0);
   const STATUS = {
     aguardando: 'Aguardando', documentos: 'Faltam documentos', pronto: 'Pronto para enviar',
     enviado: 'Enviado', cancelado: 'Cancelado'
@@ -92,7 +117,7 @@
 
   function pedidoDuplicado(novo, existentes) {
     return (existentes || []).some(e => e.status !== 'cancelado' && (novo.id == null || e.id !== novo.id) &&
-      e.fazendaId === novo.fazendaId && e.destino === novo.destino &&
+      fazendasDo(e).sort().join() === fazendasDo(novo).sort().join() && e.destino === novo.destino &&
       e.data === novo.data && Number(e.caixas) === Number(novo.caixas));
   }
 
@@ -213,12 +238,12 @@
     const linhas = [];
     (pedidos || []).forEach(p => {
       if (p.status === 'cancelado') return;
-      const f = (fazendas || []).find(x => x.id === p.fazendaId) || {};
       const d = DESTINOS[p.destino] || { excel: p.destino || '' };
       const lista = p.caixasLista || [];
       const porCaixa = nfsPorCaixa(p.nfs, lista.length);
       lista.forEach((cx, i) => {
         const nfCx = porCaixa[i];
+        const f = (fazendas || []).find(x => x.id === fazendaDaCaixa(p, cx)) || {};   // fazenda da caixa
         {
           linhas.push({
             'Data Solic. Campo': dataBR(p.criadoEm),
@@ -244,7 +269,8 @@
 
   // Ordem de coleta (imagem enviada junto com NF + GTV): uma linha por caixa.
   // dataEnvioISO: usada enquanto o pedido ainda não foi enviado (momento do envio).
-  function linhasOrdemColeta(p, fazenda, dataEnvioISO) {
+  function linhasOrdemColeta(p, fazenda, dataEnvioISO, fazendas) {
+    const nomeFaz = cx => (cx.fazendaId && ((fazendas || []).find(f => f.id === cx.fazendaId) || {}).nome) || (fazenda && fazenda.nome) || '';
     const d = DESTINOS[p.destino] || {};
     const curto = d.curto || d.nome || p.destino || '';
     const placa = normalizaPlaca(p.placa).replace('-', ' ');
@@ -255,7 +281,7 @@
     const gtv = (p.gtvs || []).map(x => x.numero ? 'GTV-' + String(x.numero).replace(/[^0-9A-Za-z]/g, '') : '').filter(Boolean).join(', ');
     const dataEnvio = dataBR(p.enviadoEm || dataEnvioISO);
     return (p.caixasLista || []).map((cx, i) => ({
-      local: LOCAL_COLETA, arrendatario: cx.arrendatario || '', fazenda: (fazenda && fazenda.nome) || '', caixa: numeroCaixa(cx),
+      local: localDaCaixa(p, cx, fazendas), arrendatario: cx.arrendatario || '', fazenda: nomeFaz(cx), caixa: numeroCaixa(cx),
       dataCx: dataBR(p.data), transportadora, nf: nfDaCaixa(i), dataEnvio, gtv
     }));
   }
@@ -394,7 +420,12 @@
     const pessoas = {};
     atend.forEach(p => { const n = atendente(p), t = tempo(p); const x = pessoas[n] = pessoas[n] || { nome: n, n: 0, t: [] }; x.n++; if (t != null) x.t.push(t); });
     const faz = {};
-    ps.filter(p => p.status !== 'cancelado').forEach(p => { const x = faz[p.fazendaId] = faz[p.fazendaId] || { id: p.fazendaId, nome: nomeDe(p.fazendaId), n: 0, toneladas: 0 }; x.n++; x.toneladas += p.status === 'enviado' ? Number(p.toneladas) || 0 : 0; });
+    // Caminhão com caixas de mais de uma fazenda: conta em cada uma, com as toneladas divididas pelas caixas.
+    ps.filter(p => p.status !== 'cancelado').forEach(p => fazendasDo(p).forEach(id => {
+      const x = faz[id] = faz[id] || { id, nome: nomeDe(id), n: 0, toneladas: 0 }, cxs = p.caixasLista || [];
+      const parte = cxs.length ? cxs.filter(c => fazendaDaCaixa(p, c) === id).length / cxs.length : 1;
+      x.n++; if (p.status === 'enviado') x.toneladas = Math.round((x.toneladas + (Number(p.toneladas) || 0) * parte) * 100) / 100;
+    }));
     const porNome = (a, b) => b.n - a.n || String(a.nome).localeCompare(String(b.nome), 'pt-BR');
     return {
       de, ate, total: ps.length, atendidas: atend.length, canceladas: canc.length,
@@ -404,7 +435,7 @@
       tempoMedioMin: media(atend.map(tempo).filter(t => t != null)),
       porPessoa: Object.values(pessoas).sort(porNome).map(x => ({ nome: x.nome, n: x.n, tempoMedioMin: media(x.t) })),
       fazendas: Object.values(faz).sort(porNome).slice(0, 10),
-      cancelados: canc.map(p => { const h = hist(p).filter(x => /^cancelou/.test(x.acao || '')).pop() || {}; return { id: p.id, fazenda: nomeDe(p.fazendaId), por: h.usuario || '—', em: h.em || p.criadoEm }; })
+      cancelados: canc.map(p => { const h = hist(p).filter(x => /^cancelou/.test(x.acao || '')).pop() || {}; return { id: p.id, fazenda: nomeFazendas(p, fazendas), por: h.usuario || '—', em: h.em || p.criadoEm }; })
         .sort((a, b) => String(b.em).localeCompare(String(a.em))).slice(0, 8)
     };
   }
@@ -416,7 +447,7 @@
   }
 
   window.Regras = {
-    resumoOperacao, duracaoCurta,
+    resumoOperacao, duracaoCurta, localPadrao, fazendaDaCaixa, fazendasDo, nomeFazendas, localDaCaixa, caixasSemLocal,
     MAX_CAIXAS, LOCAL_COLETA, mudancasPedido, tonAposCaixas, nfsPorCaixa, nfUsadaEm, gtvUsadaEm, podeAlterar, MOTIVO_CANCELAR, ehCancelamento, liberadoParaCancelar, solicitacaoPendente, aguardandoAprovacao, interpretarGTV, divergenciasDocs, linhasOrdemColeta, nomeOrdemColeta, resumoArrendatarios, TON_POR_CAIXA, DESTINOS, STATUS, calcToneladas, normalizaPlaca, semAcento, nomeArquivo,
     podeCancelar, podeEnviar, pedidoDuplicado, confereTon, lerNomeNF, lerNomeGTV, ehPdf, dataBR, saudacao, emailDocumentacao, emailValido, montarEml, linhasExcel, statusCalculado, placaValida
   };

@@ -131,9 +131,10 @@
   // Mantém o status coerente e salva
   function salvarPedido(p) { p.status = Regras.statusCalculado(p); return Store.salvar(p); }
 
+  // "ADEMAR" ou, no atendimento direto com mais de uma fazenda, "ADEMAR + ANDORINHA"
+  const nomeFazendas = p => Regras.nomeFazendas(p, DADOS.fazendas);
   function nomeArquivoDe(p) {
-    const f = fazenda(p.fazendaId) || {};
-    return Regras.nomeArquivo({ placa: p.placa, fazenda: f.nome, destino: p.destino, nfs: p.nfs.map(n => n.numero), toneladas: p.toneladas });
+    return Regras.nomeArquivo({ placa: p.placa, fazenda: nomeFazendas(p), destino: p.destino, nfs: p.nfs.map(n => n.numero), toneladas: p.toneladas });
   }
 
   // Mensagens amigáveis para erros do servidor.
@@ -184,5 +185,5 @@
     document.body.appendChild(b);
   }
 
-  window.App = { esc, avisoVersaoNova, modo, setModo, sessao, entrou, sair, entrarComoFazenda, voltarAoPainel, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, estado, iniciar };
+  window.App = { esc, avisoVersaoNova, modo, setModo, sessao, entrou, sair, entrarComoFazenda, voltarAoPainel, msgErro, fazenda, registrar, ir, render, renderSuave, toast, confirmar, dataCurta, horaCurta, salvarPedido, nomeArquivoDe, nomeFazendas, estado, iniciar };
 })();

@@ -74,8 +74,8 @@
   // Imagem + nome do arquivo de um pedido. dataEnvioISO: data a usar se o pedido ainda não foi enviado.
   async function doPedido(p, dataEnvioISO) {
     const f = App.fazenda(p.fazendaId) || {};
-    const blob = await gerarImagem(Regras.linhasOrdemColeta(p, f, dataEnvioISO || Store.diaISO(0)));
-    return { blob, nome: Regras.nomeOrdemColeta(p, f) };
+    const blob = await gerarImagem(Regras.linhasOrdemColeta(p, f, dataEnvioISO || Store.diaISO(0), DADOS.fazendas));
+    return { blob, nome: Regras.nomeOrdemColeta(p, { nome: App.nomeFazendas(p) }) };
   }
 
   window.Coleta = { gerarImagem, doPedido };

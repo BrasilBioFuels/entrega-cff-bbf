@@ -14,13 +14,13 @@
   // Gustavo e Izael (marcado no servidor; decisão do gestor, 06/12/2026)
   function ehAprovador() { return !!(window.Nuvem && Nuvem.logado() && Nuvem.perfil() && Nuvem.perfil().aprovador); }
   function destinoNome(d) { return Regras.DESTINOS[d] ? Regras.DESTINOS[d].nome : d; }
+  const polosDo = p => [...new Set(Regras.fazendasDo(p).map(id => (App.fazenda(id) || {}).polo).filter(Boolean))];
   function filtrados(todos) {
     const b = filtro.busca.trim().toLowerCase();
     return (todos || Store.pedidos()).filter(p => {
-      const f = App.fazenda(p.fazendaId) || {};
       if (filtro.destino && p.destino !== filtro.destino) return false;
-      if (filtro.polo && f.polo !== filtro.polo) return false;
-      if (b && ![f.nome, p.placa, p.id, ...p.nfs.map(n => n.numero), ...(p.caixasLista || []).map(c => c.arrendatario + ' ' + c.numero)].join(' ').toLowerCase().includes(b)) return false;
+      if (filtro.polo && polosDo(p).indexOf(filtro.polo) < 0) return false;
+      if (b && ![App.nomeFazendas(p), p.placa, p.id, ...p.nfs.map(n => n.numero), ...(p.caixasLista || []).map(c => c.arrendatario + ' ' + c.numero)].join(' ').toLowerCase().includes(b)) return false;
       return true;
     });
   }
@@ -45,8 +45,8 @@
     if (!l.length) return '';
     return '<section class="aprov-lista" id="aprovacoes"><h3>🔔 Pedidos de alteração aguardando aprovação (' + l.length + ')</h3>' +
       l.map(p => {
-        const s = p.solicitacaoAlteracao, f = App.fazenda(p.fazendaId) || {};
-        return '<div class="aprov-item"><div class="aprov-txt"><b>#' + E(p.id) + ' · ' + E(f.nome) + '</b> · ' + destinoNome(p.destino) + ' · ' + E(p.placa) +
+        const s = p.solicitacaoAlteracao;
+        return '<div class="aprov-item"><div class="aprov-txt"><b>#' + E(p.id) + ' · ' + E(App.nomeFazendas(p)) + '</b> · ' + destinoNome(p.destino) + ' · ' + E(p.placa) +
           '<br>Pedido por <b>' + E(s.solicitante) + '</b> em ' + App.horaCurta(s.em) + ' · <b>' + E(s.motivo) + '</b>' +
           (s.explicacao ? '<div class="aprov-expl">“' + E(s.explicacao) + '”</div>' : '') + '</div>' +
           '<div class="aprov-bts"><button class="btn-e btn-e-verde" onclick="Esc.decidir(\'' + p.id + '\',true)">✔ Aprovar</button>' +
@@ -70,10 +70,10 @@
     try { return desenharResumo(todos || Store.pedidos()); } catch (e) { console.error('Resumo:', e); return ''; }
   }
   function desenharResumo(todos) {
-    const faz = DADOS.fazendas, poloDe = {}; faz.forEach(f => { poloDe[f.id] = f.polo; });
+    const faz = DADOS.fazendas;
     const r = Regras.resumoOperacao(todos, faz, {
       periodo: periodoRes, hoje: Store.diaISO(0),
-      filtro: p => (!filtro.destino || p.destino === filtro.destino) && (!filtro.polo || poloDe[p.fazendaId] === filtro.polo)
+      filtro: p => (!filtro.destino || p.destino === filtro.destino) && (!filtro.polo || polosDo(p).indexOf(filtro.polo) >= 0)
     });
     const num = (rot, val, extra) => '<div class="rs-num"><b>' + val + '</b><span>' + rot + (extra ? ' <i>' + extra + '</i>' : '') + '</span></div>';
     const ton = n => Number(n).toLocaleString('pt-BR') + ' t';
@@ -134,10 +134,9 @@
     if (b && filtro._foco) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); filtro._foco = false; }
   });
   function cartao(p) {
-    const f = App.fazenda(p.fazendaId) || {};
     const ok = (l, v) => l + ' ' + (v ? '✔' : '✖');
     return '<button class="tk tk-' + p.status + '" onclick="App.ir(\'e_pedido\',{id:\'' + p.id + '\'})">' +
-      '<div class="tk-l1"><b>' + E(f.nome) + '</b><span>' + (p._erro ? '⚠ não salvo' : Store.ehTemp(p.id) ? 'salvando…' : '#' + p.id) + '</span></div>' +
+      '<div class="tk-l1"><b>' + E(App.nomeFazendas(p)) + '</b><span>' + (p._erro ? '⚠ não salvo' : Store.ehTemp(p.id) ? 'salvando…' : '#' + p.id) + '</span></div>' +
       (p._erro ? '<div class="tk-erro">⚠ NÃO CHEGOU AO SERVIDOR · abra para resolver</div>' : '') +
       '<div>' + destinoNome(p.destino) + ' · ' + p.caixas + ' cx · ' + p.toneladas + ' t</div>' +
       '<div>' + App.dataCurta(p.data) + (p.placa ? ' · ' + E(p.placa) : ' · <i>sem placa</i>') + '</div>' +
@@ -181,83 +180,144 @@
   // ---------- ATENDIMENTO DIRETO (caminhão programado pela logística, sem pedido da fazenda)
   let direto = null;
   function novoDireto() {
-    direto = { fazendaId: '', destino: '', data: Store.diaISO(0), qtd: 0, caixas: [], toneladas: 0, tonManual: false, placa: '', transportador: '' };
+    direto = { destino: '', data: Store.diaISO(0), qtd: 0, caixas: [], toneladas: 0, tonManual: false, placa: '', transportador: '' };
     App.ir('e_novo');
   }
   function calcDireto() { if (!direto.tonManual) direto.toneladas = Regras.calcToneladas(direto.destino, direto.qtd); }
   function setDireto(campo, v) {
     if (!direto) return;
-    if (campo === 'fazendaId') {
-      direto.fazendaId = v;
-      const f = App.fazenda(v);
-      // fazenda com um arrendatário só: já preenche
-      direto.caixas = direto.caixas.map(c => ({ arrendatario: f && f.arrendatarios.length === 1 ? f.arrendatarios[0] : '', numero: c.numero }));
-    } else if (campo === 'qtd') {
-      const n = Number(v) || 0, f = App.fazenda(direto.fazendaId);
-      while (direto.caixas.length < n) direto.caixas.push({ arrendatario: f && f.arrendatarios.length === 1 ? f.arrendatarios[0] : '', numero: '' });
+    if (campo === 'qtd') {
+      const n = Number(v) || 0;
+      while (direto.caixas.length < n) direto.caixas.push(caixaComo(direto.caixas[direto.caixas.length - 1]));
       direto.caixas.length = n; direto.qtd = n;
     } else if (campo === 'toneladas') { direto.toneladas = Math.max(0, Math.round(Number(v) || 0)); direto.tonManual = true; }
     else direto[campo] = v;
     if (campo === 'destino' || campo === 'qtd') calcDireto();
     App.renderSuave();
   }
-  function setCaixaDireto(i, campo, v) { if (direto && direto.caixas[i]) { direto.caixas[i][campo] = String(v).trim(); if (campo === 'arrendatario') App.renderSuave(); } }
+  // ---- Fazenda e local da recolha por caixa (gestor, 24/12/2026) — só no atendimento direto
+  // Caixa em outra fazenda: arrendatário e local recomeçam (um arrendatário só já vem marcado; local = "Faz. Nome").
+  function porFazenda(c, fazendaId) {
+    const l = (App.fazenda(fazendaId) || {}).arrendatarios || [];
+    return Object.assign(c, { fazendaId, arrendatario: l.length === 1 ? l[0] : '', local: Regras.localPadrao(fazendaId, DADOS.fazendas) });
+  }
+  // Caixa nova: mesma fazenda e mesmo local da anterior; o arrendatário e o número são dela.
+  function caixaComo(ant) {
+    const c = porFazenda({ numero: '' }, ant ? ant.fazendaId : '');
+    if (ant && ant.local) c.local = ant.local;
+    return c;
+  }
+  function setCaixaDireto(i, campo, v) {
+    const c = direto && direto.caixas[i]; if (!c) return;
+    if (campo === 'fazendaId') {
+      porFazenda(c, v);
+      if (i === 0) direto.caixas.forEach((x, k) => { if (k && !x.fazendaId) porFazenda(x, v); });   // as que ainda estão em branco seguem a caixa 1
+    } else c[campo] = String(v).trim();
+    if (campo === 'arrendatario' || campo === 'fazendaId') App.renderSuave();
+  }
+  function opcFazendas(atual) {
+    const l = Cadastro.ativas().slice(), a = App.fazenda(atual);
+    if (a && l.indexOf(a) < 0) l.push(a);   // saiu do cadastro, mas está no pedido
+    return '<option value="">— qual fazenda? —</option>' + l.map(x => '<option value="' + E(x.id) + '"' + (x.id === atual ? ' selected' : '') + '>' + E(x.nome) + '</option>').join('');
+  }
+  // Sugestões de local: o pátio, as fazendas do caminhão e os locais já usados em outros atendimentos.
+  function listaLocais(ids) {
+    const l = [Regras.LOCAL_COLETA].concat(ids.map(id => Regras.localPadrao(id, DADOS.fazendas)));
+    Store.pedidos().forEach(p => { if (p.atendimentoDireto) (p.caixasLista || []).forEach(c => { if (c.local) l.push(c.local); }); });
+    return '<datalist id="locais">' + [...new Set(l)].slice(0, 30).map(x => '<option value="' + E(x) + '">').join('') + '</datalist>';
+  }
+  // Pede os locais que faltam, um por fazenda. true = tudo apontado; false = a pessoa desistiu.
+  async function garantirLocais(id) {
+    const p = Store.pedido(id), falta = Regras.caixasSemLocal(p);
+    if (!falta.length) return true;
+    if (!Regras.podeAlterar(p, usuario())) { App.toast('Falta apontar o local da recolha e este pedido está travado para alteração.', 'alerta'); return false; }
+    const fazs = [...new Set(falta.map(i => Regras.fazendaDaCaixa(p, p.caixasLista[i])))];
+    const nums = fz => { const l = falta.filter(i => Regras.fazendaDaCaixa(p, p.caixasLista[i]) === fz).map(i => i + 1); return (l.length > 1 ? 'caixas ' : 'caixa ') + l.join(', ').replace(/, (\d)$/, ' e $1'); };
+    const novos = {};
+    const ok = await janela('📍 Onde vai ser a recolha?',
+      '<p class="modal-txt" style="font-size:15px">Para gerar a ordem de coleta, aponte o local onde o caminhão vai recolher cada caixa.</p>' +
+      fazs.map((fz, i) => '<label>' + E((App.fazenda(fz) || {}).nome || fz) + ' <small>(' + nums(fz) + ')</small><input name="local' + i + '" list="locais" maxlength="60" placeholder="local da recolha" value="' + E(Regras.localPadrao(fz, DADOS.fazendas)) + '"></label>').join('') + listaLocais(fazs),
+      '✔ CONFIRMAR O LOCAL', form => {
+        for (let i = 0; i < fazs.length; i++) { const v = form['local' + i].value.trim(); if (!v) return 'Aponte o local da recolha da fazenda ' + ((App.fazenda(fazs[i]) || {}).nome || fazs[i]) + '.'; novos[fazs[i]] = v; }
+      });
+    if (!ok) return false;
+    return !!editar(id, q => Regras.caixasSemLocal(q).forEach(i => { const c = q.caixasLista[i], v = novos[Regras.fazendaDaCaixa(q, c)]; if (v) c.local = v; }),
+      'apontou o local da recolha: ' + fazs.map(fz => ((App.fazenda(fz) || {}).nome || fz) + ' → ' + novos[fz]).join('; ')) && !Regras.caixasSemLocal(Store.pedido(id)).length;
+  }
+  // WhatsApp de um caminhão com mais de uma fazenda: para qual delas mandar agora?
+  function escolherFazendaWhats(p) {
+    const l = Regras.fazendasDo(p);
+    if (l.length < 2) return Promise.resolve(l[0]);
+    return new Promise(ok => {
+      const m = document.getElementById('modal');
+      m.innerHTML = '<div class="modal-box modal-aprov"><h3>💬 Mandar para qual fazenda?</h3><p class="modal-txt" style="font-size:15px">Este caminhão leva caixas de ' + l.length + ' fazendas. Mande para uma e depois use "Reenviar pelo WhatsApp" para a outra.</p>' +
+        l.map(id => '<button class="btn btn-verde" data-f="' + E(id) + '">' + E((App.fazenda(id) || {}).nome || id) + '</button>').join('') + '<button class="btn btn-cinza" data-f="">CANCELAR</button></div>';
+      m.hidden = false;
+      m.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; m.hidden = true; m.innerHTML = ''; m.onclick = null; ok(b.dataset.f || null); };
+    });
+  }
   App.registrar('e_novo', () => {
     if (!usuario()) { setTimeout(() => App.ir('e_fila')); return ''; }
     if (!direto) { setTimeout(() => App.ir('e_fila')); return ''; }
-    const d = direto, f = App.fazenda(d.fazendaId);
+    const d = direto;
     const opt = (v, t, sel) => '<option value="' + E(v) + '"' + (sel ? ' selected' : '') + '>' + E(t) + '</option>';
-    const varios = f && f.arrendatarios.length > 1;
-    const caixas = d.caixas.map((c, i) => '<div class="cx-direto"><b>Caixa ' + (i + 1) + '</b>' +
-      (f ? (varios ? '<select data-k="dcx' + i + 'a" onchange="Esc.setCaixaDireto(' + i + ',\'arrendatario\',this.value)">' + opt('', '— de quem é? —', !c.arrendatario) + f.arrendatarios.map(a => opt(a, a, c.arrendatario === a)).join('') + '</select>' : '<span>' + E(f.arrendatarios[0]) + '</span>') : '<span class="e-dica">escolha a fazenda</span>') +
-      '<input data-k="dcx' + i + 'n" placeholder="nº da caixa (sem nº = TBD)" value="' + E(c.numero) + '" oninput="Esc.setCaixaDireto(' + i + ',\'numero\',this.value)"></div>').join('');
+    const caixas = d.caixas.map((c, i) => {
+      const arrs = (App.fazenda(c.fazendaId) || {}).arrendatarios || [];
+      return '<div class="cx-dir"><b>Caixa ' + (i + 1) + '</b>' +
+        '<label>Fazenda<select data-k="dcx' + i + 'f" onchange="Esc.setCaixaDireto(' + i + ',\'fazendaId\',this.value)">' + opcFazendas(c.fazendaId) + '</select></label>' +
+        '<label>Arrendatário<select data-k="dcx' + i + 'a"' + (c.fazendaId ? '' : ' disabled') + ' onchange="Esc.setCaixaDireto(' + i + ',\'arrendatario\',this.value)">' + opt('', c.fazendaId ? '— de quem é? —' : 'escolha a fazenda', !c.arrendatario) + arrs.map(a => opt(a, a, c.arrendatario === a)).join('') + '</select></label>' +
+        '<label>Nº da caixa<input data-k="dcx' + i + 'n" placeholder="sem nº = TBD" value="' + E(c.numero) + '" oninput="Esc.setCaixaDireto(' + i + ',\'numero\',this.value)"></label>' +
+        '<label>Local da recolha<input data-k="dcx' + i + 'l" list="locais" maxlength="60" placeholder="onde recolher a caixa" value="' + E(c.local) + '" oninput="Esc.setCaixaDireto(' + i + ',\'local\',this.value)"></label></div>';
+    }).join('') + (d.caixas.length ? '<div class="e-dica">O local da recolha sai na ordem de coleta. Já vem com o nome da fazenda; troque se a recolha for em outro lugar.</div>' + listaLocais([...new Set(d.caixas.map(c => c.fazendaId).filter(Boolean))]) : '');
     return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="Esc.cancelarDireto()">‹ VOLTAR AOS PEDIDOS</button>' +
-      '<h2>＋ Atendimento direto</h2><div class="e-dica">Caminhão programado pela logística, sem pedido da fazenda. Depois de criado, segue o processo normal: anexar NF e GTV, enviar e entrar no Excel. A fazenda vê o pedido e recebe os documentos no app.</div></div>' +
-      '<div class="det det-novo"><section class="det-col"><h3>Fazenda e destino</h3>' +
-      '<label>Fazenda<select data-k="dfaz" onchange="Esc.setDireto(\'fazendaId\',this.value)">' + opt('', '— escolher —', !d.fazendaId) + Cadastro.ativas().map(x => opt(x.id, x.nome + ' · ' + x.polo, d.fazendaId === x.id)).join('') + '</select></label>' +
+      '<h2>＋ Atendimento direto</h2><div class="e-dica">Caminhão programado pela logística, sem pedido da fazenda. Depois de criado, segue o processo normal: anexar NF e GTV, enviar e entrar no Excel. O caminhão pode levar caixas de fazendas diferentes, com a mesma nota e a mesma GTV: cada fazenda vê o pedido e recebe os documentos no app.</div></div>' +
+      '<div class="det det-novo"><section class="det-col"><h3>Destino e caminhão</h3>' +
       '<label>Destino<select data-k="ddest" onchange="Esc.setDireto(\'destino\',this.value)">' + opt('', '— escolher —', !d.destino) + Object.keys(Regras.DESTINOS).map(k => opt(k, destinoNome(k), d.destino === k)).join('') + '</select></label>' +
       '<label>Dia<input data-k="ddia" type="date" value="' + E(d.data) + '" onchange="Esc.setDireto(\'data\',this.value)"></label>' +
       '<label>Transportador<select data-k="dtr" onchange="Esc.setDireto(\'transportador\',this.value)">' + opt('', '— escolher —', !d.transportador) + DADOS.transportadores.map(t => opt(t, t, d.transportador === t)).join('') + '</select></label>' +
-      '</section><section class="det-col"><h3>Caixas e caminhão</h3>' +
-      '<label>Quantas caixas<select data-k="dqtd" onchange="Esc.setDireto(\'qtd\',this.value)">' + opt('0', '— escolher —', !d.qtd) + [1, 2, 3].slice(0, Regras.MAX_CAIXAS).map(n => opt(n, n + (n > 1 ? ' caixas' : ' caixa'), d.qtd === n)).join('') + '</select></label>' +
-      caixas +
       '<label>Toneladas<input data-k="dton" type="number" min="1" step="1" value="' + (d.toneladas || '') + '" onchange="Esc.setDireto(\'toneladas\',this.value)"></label>' +
       '<label>Placa <small>(pode deixar para depois; é obrigatória para enviar)</small><input data-k="dplaca" maxlength="10" placeholder="ABC-1D23" value="' + E(d.placa) + '" onchange="Esc.setDireto(\'placa\',this.value)"></label>' +
+      '</section><section class="det-col"><h3>Caixas</h3>' +
+      '<label>Quantas caixas<select data-k="dqtd" onchange="Esc.setDireto(\'qtd\',this.value)">' + opt('0', '— escolher —', !d.qtd) + [1, 2, 3].slice(0, Regras.MAX_CAIXAS).map(n => opt(n, n + (n > 1 ? ' caixas' : ' caixa'), d.qtd === n)).join('') + '</select></label>' +
+      caixas +
       '<div id="direto-msg" class="falta" hidden></div>' +
       '<button class="btn-e btn-e-verde btn-e-g" onclick="Esc.criarDireto()">✔ CRIAR ATENDIMENTO</button>' +
       '</section></div></main>';
   });
   async function cancelarDireto() {
-    if (direto && (direto.fazendaId || direto.qtd) && !await App.confirmar('Sair sem criar o atendimento?', 'SIM, SAIR', 'NÃO')) return;
+    if (direto && (direto.destino || direto.qtd) && !await App.confirmar('Sair sem criar o atendimento?', 'SIM, SAIR', 'NÃO')) return;
     direto = null; App.ir('e_fila');
   }
   async function criarDireto() {
     const d = direto, msg = document.getElementById('direto-msg');
     const falta = [];
-    if (!d.fazendaId) falta.push('fazenda');
     if (!d.destino) falta.push('destino');
     if (!d.data) falta.push('dia');
     if (!d.transportador) falta.push('transportadora');
     if (!d.qtd) falta.push('quantas caixas');
-    if (d.caixas.some(c => !c.arrendatario)) falta.push('de quem é cada caixa');
+    const lst = l => l.length > 1 ? 's ' + l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : ' ' + l[0];
+    const semFaz = d.caixas.map((c, i) => c.fazendaId ? 0 : i + 1).filter(Boolean), semArr = d.caixas.map((c, i) => c.fazendaId && !c.arrendatario ? i + 1 : 0).filter(Boolean);
+    if (semFaz.length) falta.push('fazenda da' + (semFaz.length > 1 ? 's' : '') + ' caixa' + lst(semFaz));
+    if (semArr.length) falta.push('arrendatário da' + (semArr.length > 1 ? 's' : '') + ' caixa' + lst(semArr));
     if (!(d.toneladas >= 1)) falta.push('toneladas');
     const placa = Regras.normalizaPlaca(d.placa);
     if (d.placa && !Regras.placaValida(placa)) falta.push('placa válida (ex.: ABC-1D23)');
     if (falta.length) { msg.innerHTML = 'Falta: <b>' + E(falta.join(', ')) + '</b>'; msg.hidden = false; return; }
-    const f = App.fazenda(d.fazendaId);
-    const caixasLista = d.caixas.map(c => ({ arrendatario: c.arrendatario, numero: c.numero || '' }));
-    const novo = { fazendaId: f.id, destino: d.destino, data: d.data, caixasLista, caixas: caixasLista.length, toneladas: d.toneladas };
+    // Cada caixa leva a sua fazenda. O pedido fica guardado na fazenda da caixa 1 (coluna fazenda_id e pasta dos PDFs).
+    const caixasLista = d.caixas.map(c => ({ fazendaId: c.fazendaId, arrendatario: c.arrendatario, numero: c.numero || '', local: c.local || '' }));
+    const novo = { fazendaId: caixasLista[0].fazendaId, destino: d.destino, data: d.data, caixasLista, caixas: caixasLista.length, toneladas: d.toneladas };
+    const nomes = App.nomeFazendas(novo);
     if (Regras.pedidoDuplicado(novo, Store.pedidos()) &&
-      !await App.confirmar('Já existe um caminhão igual para ' + f.nome + ' em ' + App.dataCurta(d.data) + ' (' + destinoNome(d.destino) + ', ' + novo.caixas + ' caixas). Criar OUTRO?', 'SIM, É OUTRO', 'NÃO')) return;
+      !await App.confirmar('Já existe um caminhão igual para ' + nomes + ' em ' + App.dataCurta(d.data) + ' (' + destinoNome(d.destino) + ', ' + novo.caixas + ' caixas). Criar OUTRO?', 'SIM, É OUTRO', 'NÃO')) return;
     const agora = Store.agora();
     const p = Object.assign(novo, {
       id: Store.novoId(), placa, transportador: d.transportador, nfs: [], gtvs: [],
       emAtendimento: true, atendimentoDireto: true, criadoEm: agora, avisoLido: true, pendenteSinal: false,
-      historico: [{ usuario: usuario(), acao: 'criou atendimento direto (sem pedido da fazenda)', em: agora }]
+      historico: [{ usuario: usuario(), acao: 'criou atendimento direto (sem pedido da fazenda): ' + nomes, em: agora }]
     });
     App.salvarPedido(p);
     direto = null;
-    App.toast('✔ Atendimento criado para ' + f.nome + '. Agora anexe a NF e a GTV.', 'ok');
+    App.toast('✔ Atendimento criado para ' + nomes + '. Agora anexe a NF e a GTV.', 'ok');
     App.ir('e_pedido', { id: p.id });
   }
 
@@ -266,6 +326,7 @@
     if (!usuario()) { App.estado.tela = 'e_fila'; App.estado.params = {}; setTimeout(App.render); return ''; }
     const p = Store.pedido(id);
     if (!p) return cab() + '<main class="e-body"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button><p>Pedido não encontrado.</p></main>';
+    const fazs = Regras.fazendasDo(p).map(x => App.fazenda(x) || { nome: x });
     const f = App.fazenda(p.fazendaId) || {};
     const trava = !Regras.podeAlterar(p, usuario());
     const lib = p.status === 'enviado' ? p.edicaoLiberada : null;   // alteração aprovada em andamento
@@ -281,10 +342,20 @@
     const arrCx = (c, k) => arrs.length > 1 && !trava
       ? '<select class="cx-arr' + (c.arrendatario ? '' : ' falta-ind') + '" onchange="Esc.setArrCaixa(\'' + p.id + '\',' + k + ',this.value)"><option value="">— de quem é? —</option>' + Cadastro.comAtual(arrs, c.arrendatario).map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select>'
       : E(c.arrendatario);
-    const caixasInputs = (p.caixasLista || []).map((c, k) => '<div class="cx"><span>Caixa ' + (k + 1) + ' · ' + arrCx(c, k) +
+    // Atendimento direto: fazenda, arrendatário, nº e local da recolha de cada caixa.
+    const cxDireto = (c, k) => {
+      const fid = Regras.fazendaDaCaixa(p, c), l = Cadastro.comAtual((App.fazenda(fid) || {}).arrendatarios || [], c.arrendatario);
+      return '<div class="cx-dir"><b>Caixa ' + (k + 1) + (!trava && nCx > 1 ? ' <button class="cx-x" title="Excluir esta caixa" onclick="Esc.excluirCaixa(\'' + p.id + '\',' + k + ')">✖ excluir</button>' : '') + '</b>' +
+        '<label>Fazenda<select data-k="cxf-' + k + '" onchange="Esc.setFazCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '>' + opcFazendas(fid) + '</select></label>' +
+        '<label>Arrendatário<select data-k="cxa-' + k + '"' + (c.arrendatario ? '' : ' class="falta-ind"') + ' onchange="Esc.setArrCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '><option value="">— de quem é? —</option>' + l.map(a => '<option' + (c.arrendatario === a ? ' selected' : '') + '>' + E(a) + '</option>').join('') + '</select></label>' +
+        '<label>Nº da caixa<input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="sem nº = TBD" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></label>' +
+        '<label>Local da recolha<input value="' + E(Regras.localDaCaixa(p, c, DADOS.fazendas)) + '" data-k="cxl-' + k + '" list="locais" maxlength="60" placeholder="onde recolher a caixa" onchange="Esc.setLocalCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></label></div>';
+    };
+    const caixasInputs = p.atendimentoDireto ? (p.caixasLista || []).map(cxDireto) : (p.caixasLista || []).map((c, k) => '<div class="cx"><span>Caixa ' + (k + 1) + ' · ' + arrCx(c, k) +
       (!trava && nCx > 1 ? ' <button class="cx-x" title="Excluir esta caixa" onclick="Esc.excluirCaixa(\'' + p.id + '\',' + k + ')">✖ excluir</button>' : '') + '</span>' +
       '<input value="' + E(c.numero || '') + '" data-k="cx-' + k + '" placeholder="nº da caixa (sem nº = TBD)" onchange="Esc.setCaixa(\'' + p.id + '\',' + k + ',this.value)"' + dis + '></div>');
     if (!trava && nCx < Regras.MAX_CAIXAS) caixasInputs.push('<button class="btn-e cx-mais" onclick="Esc.incluirCaixa(\'' + p.id + '\')">＋ Incluir caixa</button>');
+    if (p.atendimentoDireto) caixasInputs.push(listaLocais(Regras.fazendasDo(p)));
     const pesoCx = somaNF > 0 && p.caixas ? Math.round(somaNF * 1000 / p.caixas) : 0;
     const docLinha = (tipo, d, idx) => '<div class="doc-l">' +
       '<span class="doc-ic">' + (d.pdfId ? '📄' : '🗒') + '</span><div class="doc-campos">' +
@@ -302,8 +373,8 @@
       '<input type="file" accept=".pdf,application/pdf" multiple hidden onchange="Esc.anexar(\'' + p.id + '\',\'' + tipo + '\',this.files);this.value=\'\'">＋ ' + (tipo === 'NF' ? 'Anexar NF' : 'Anexar GTV') + ' <small>(arraste o PDF aqui ou clique)</small></label>';
     const stTxt = Regras.STATUS[p.status];
     return cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button>' +
-      '<h2>Pedido ' + (Store.ehTemp(p.id) ? '(salvando…)' : '#' + p.id) + ' · ' + E(f.nome) + ' <span class="st st-' + p.status + '">' + stTxt + '</span></h2>' +
-      '<div class="e-dica">Pedido pela fazenda em ' + App.horaCurta(p.criadoEm) + ' · Polo ' + E(f.polo) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div>' +
+      '<h2>Pedido ' + (Store.ehTemp(p.id) ? '(salvando…)' : '#' + p.id) + ' · ' + E(App.nomeFazendas(p)) + ' <span class="st st-' + p.status + '">' + stTxt + '</span></h2>' +
+      '<div class="e-dica">' + (p.atendimentoDireto ? 'Atendimento direto criado em ' : 'Pedido pela fazenda em ') + App.horaCurta(p.criadoEm) + ' · Polo ' + E(polosDo(p).join(' + ')) + (p.pendenteSinal ? ' · 📶 ainda no celular da fazenda (sem sinal)' : '') + '</div>' +
       (p._erro ? '<div class="erro-serv"><b>⚠ Este pedido NÃO foi gravado no servidor</b> — o resto da equipe não está vendo estas mudanças.<br>Motivo: <b>' + E(p._erro) + '</b><br>Para resolver: desfaça o que não foi salvo' + (Store.ehTemp(p.id) ? ' (este pedido novo sai deste computador)' : ' (o pedido volta a ficar como está no servidor)') + ' e refaça com o documento certo.<br><button class="btn-e btn-e-vermelho" onclick="Esc.desfazerLocal(\'' + p.id + '\')">Desfazer o que não foi salvo</button></div>' : '') + '</div>' +
       '<div class="det">' +
       '<section class="det-col"><h3>Dados do caminhão</h3>' +
@@ -321,7 +392,7 @@
       '<section class="det-col"><h3>Arquivo que será enviado</h3>' +
       '<div class="fname">' + E(App.nomeArquivoDe(p)) + '</div>' +
       '<div class="e-dica">Páginas: ' + (p.nfs.length + p.gtvs.length ? p.nfs.map(n => 'NF ' + E(n.numero)).concat(p.gtvs.map(g => 'GTV ' + E(g.numero))).join(' → ') : '—') + '</div>' +
-      '<div class="lbl">WhatsApp da fazenda</div><div class="e-fone">' + (f.whatsapp ? E(f.whatsapp.replace(/^55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3')) + (f.contato ? ' · ' + E(f.contato) : '') : '<small>sem número cadastrado: o WhatsApp vai pedir para escolher o contato' + (f.contato ? ' (' + E(f.contato) + ')' : '') + '</small>') + '</div>' +
+      '<div class="lbl">WhatsApp ' + (fazs.length > 1 ? 'das fazendas' : 'da fazenda') + '</div>' + fazs.map(f => '<div class="e-fone">' + (fazs.length > 1 ? '<b>' + E(f.nome) + ':</b> ' : '') + (f.whatsapp ? E(f.whatsapp.replace(/^55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3')) + (f.contato ? ' · ' + E(f.contato) : '') : '<small>sem número cadastrado: o WhatsApp vai pedir para escolher o contato' + (f.contato ? ' (' + E(f.contato) + ')' : '') + '</small>') + '</div>').join('') +
       (p.nfs.length + p.gtvs.length ? '<button class="btn-e" onclick="Esc.previa(\'' + p.id + '\')">👁 Ver o PDF único</button>' : '') +
       '<label class="chk-coleta' + (p.ordemColeta ? ' on' : '') + '"><input type="checkbox"' + (p.ordemColeta ? ' checked' : '') + dis + ' onchange="Esc.setColeta(\'' + p.id + '\',this.checked)"><span>📋 Enviar também a <b>ordem de coleta</b> (imagem, uma linha por caixa)</span></label>' +
       (p.ordemColeta ? '<button class="btn-e" onclick="Esc.verColeta(\'' + p.id + '\')">👁 Ver a ordem de coleta</button>' : '') +
@@ -366,8 +437,12 @@
       App.toast(p && p.status === 'enviado' ? 'Pedido já enviado: para alterar, toque em "Pedir para alterar" (o Gustavo ou o Izael aprovam pelo app).' : 'Este pedido não pode mais ser alterado.', 'alerta');
       App.render(); return null;
     }
+    const eram = Regras.fazendasDo(p);
     fn(p);
     p.emAtendimento = true;
+    // Fazenda que saiu do caminhão: fica anotada para o celular dela receber a mudança e tirar o pedido da lista.
+    const sairam = eram.concat(p.fazendasAntes || []).filter((x, i, l) => l.indexOf(x) === i && Regras.fazendasDo(p).indexOf(x) < 0);
+    if (sairam.length) p.fazendasAntes = sairam; else delete p.fazendasAntes;
     if (acao && p.status === 'enviado') {
       // Alteração depois do envio: registra no histórico e na lista de mudanças desta aprovação.
       (p.edicaoLiberada.mudancas = p.edicaoLiberada.mudancas || []).push({ acao, em: Store.agora() });
@@ -397,6 +472,12 @@
   function incluirCaixa(id) {
     const p = Store.pedido(id); if (!p) return;
     if (p.caixasLista.length >= Regras.MAX_CAIXAS) { App.toast('No máximo ' + Regras.MAX_CAIXAS + ' caixas por caminhão.', 'alerta'); return; }
+    if (p.atendimentoDireto) {
+      const ant = p.caixasLista[p.caixasLista.length - 1];
+      const nova = caixaComo({ fazendaId: Regras.fazendaDaCaixa(p, ant), local: Regras.localDaCaixa(p, ant, DADOS.fazendas) });
+      mudarQtdCaixas(id, 1, q => { q.caixasLista.push(nova); }, 'incluiu a caixa ' + (p.caixasLista.length + 1) + ' (' + (App.fazenda(nova.fazendaId) || {}).nome + ')');
+      return;
+    }
     const arrs = (App.fazenda(p.fazendaId) || {}).arrendatarios || [];
     mudarQtdCaixas(id, 1, q => { q.caixasLista.push({ arrendatario: arrs.length === 1 ? arrs[0] : '', numero: '' }); }, 'incluiu a caixa ' + (p.caixasLista.length + 1));
   }
@@ -408,14 +489,21 @@
     mudarQtdCaixas(id, -1, q => { q.caixasLista.splice(k, 1); }, 'excluiu a caixa ' + (k + 1) + ' (' + (c.numero ? 'nº ' + c.numero : 'sem nº') + (c.arrendatario ? ', ' + c.arrendatario : '') + ')');
   }
   function setArrCaixa(id, k, v) { editar(id, p => { if (p.caixasLista[k]) p.caixasLista[k].arrendatario = v; }, 'marcou a caixa ' + (k + 1) + ' como de ' + (v || '(ninguém)')); }
+  function setFazCaixa(id, k, v) {
+    const p = Store.pedido(id); if (!p || !p.caixasLista[k]) return;
+    if (!v) { App.toast('Cada caixa precisa de uma fazenda.', 'alerta'); App.render(); return; }
+    const de = (App.fazenda(Regras.fazendaDaCaixa(p, p.caixasLista[k])) || {}).nome;
+    // Se todas as caixas saírem da fazenda do pedido, a fazenda de cada caixa é que vale (Excel, ordem, app).
+    editar(id, q => { q.caixasLista.forEach(c => { if (!c.fazendaId) c.fazendaId = q.fazendaId; }); porFazenda(q.caixasLista[k], v); }, 'mudou a fazenda da caixa ' + (k + 1) + ' de ' + de + ' para ' + (App.fazenda(v) || {}).nome);
+  }
+  function setLocalCaixa(id, k, v) { const val = String(v).trim(); editar(id, p => { if (p.caixasLista[k]) p.caixasLista[k].local = val; }, 'apontou o local da recolha da caixa ' + (k + 1) + ': ' + (val || '(vazio)')); }
   function lista(p, tipo) { return tipo === 'NF' ? p.nfs : p.gtvs; }
   // NF ou GTV já usada em outro pedido (ou em outra linha deste)? Retorna a mensagem, ou null.
   function usadoEm(tipo, numero, pedidoId, idx) {
     return (tipo === 'NF' ? Regras.nfUsadaEm : Regras.gtvUsadaEm)(numero, Store.pedidos(), pedidoId, idx);
   }
   function msgDocUsado(tipo, numero, onde) {
-    const f = App.fazenda(onde.fazendaId) || {};
-    return 'A ' + tipo + ' ' + numero + ' já foi usada ' + (onde.id && !Store.ehTemp(onde.id) ? 'no pedido #' + onde.id : 'em outro pedido') + ' (' + (f.nome || '') + ', ' + (Regras.STATUS[onde.status] || onde.status || '') + '). Não pode ser usada de novo.';
+    return 'A ' + tipo + ' ' + numero + ' já foi usada ' + (onde.id && !Store.ehTemp(onde.id) ? 'no pedido #' + onde.id : 'em outro pedido') + ' (' + App.nomeFazendas(onde) + ', ' + (Regras.STATUS[onde.status] || onde.status || '') + '). Não pode ser usada de novo.';
   }
   function setDoc(id, tipo, idx, campo, v) {
     const val = campo === 'toneladas' ? (v === '' ? null : Number(v)) : String(v).trim();
@@ -520,7 +608,7 @@
   }
   async function disparar(id, como) {
     if (ocupado) return;
-    const p = Store.pedido(id);
+    let p = Store.pedido(id);
     const alteracao = p.status === 'enviado' && Regras.podeAlterar(p, usuario());   // envio de uma alteração aprovada
     const reenvio = p.status === 'enviado' && !alteracao;
     if (!reenvio && !Regras.podeEnviar(p).ok) { App.toast('Falta: ' + Regras.podeEnviar(p).falta.join(', '), 'alerta'); return; }
@@ -535,6 +623,9 @@
         }
       }
     }
+    // Atendimento direto com ordem de coleta: sem local da recolha não sai.
+    if (p.ordemColeta && !await garantirLocais(id)) return;
+    p = Store.pedido(id);
     // Conferência dos documentos com a solicitação: indústria, placa, GTV vencida (decisão do gestor, 06/12/2026)
     let ciente = null;
     if (!reenvio) {
@@ -551,20 +642,21 @@
         ciente = divs;
       }
     }
+    const alvo = como === 'whats' ? App.fazenda(await escolherFazendaWhats(p)) : null;
+    if (como === 'whats' && !alvo) return;
+    const variasFaz = Regras.fazendasDo(p).length > 1;
     const somaNF = p.nfs.reduce((s, n) => s + (Number(n.toneladas) || 0), 0);
     if (!reenvio && p.nfs.every(n => n.toneladas) && Regras.confereTon(p.toneladas, somaNF) === 'diverge') {
       if (!await App.confirmar('A NF soma ' + somaNF + ' t e o pedido é de ' + p.toneladas + ' t. Enviar mesmo assim?', 'SIM, ENVIAR', 'NÃO, VOU CONFERIR')) return;
     } else if (!reenvio && !ciente && como !== 'email') {   // quem já confirmou "Estou ciente" não precisa confirmar de novo
-      const f = App.fazenda(p.fazendaId);
-      const txt = (como === 'app' ? (alteracao ? 'Liberar a ALTERAÇÃO no app da fazenda ' : 'Liberar no app da fazenda ') : (alteracao ? 'Enviar a ALTERAÇÃO pelo WhatsApp para a fazenda ' : 'Enviar pelo WhatsApp para a fazenda ')) + f.nome + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.');
+      const txt = (como === 'app' ? (alteracao ? 'Liberar a ALTERAÇÃO no app da fazenda ' : 'Liberar no app da fazenda ') : (alteracao ? 'Enviar a ALTERAÇÃO pelo WhatsApp para a fazenda ' : 'Enviar pelo WhatsApp para a fazenda ')) + (alvo ? alvo.nome : App.nomeFazendas(p)) + ':\nNF ' + p.nfs.map(n => n.numero).join(', ') + ' + GTV ' + p.gtvs.map(g => g.numero).join(', ') + (p.ordemColeta ? ' + ordem de coleta' : '') + ' · ' + p.placa + ' · ' + p.toneladas + ' t?\nDepois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.');
       if (!await App.confirmar(txt, como === 'app' ? 'SIM, LIBERAR' : 'SIM, ENVIAR', 'NÃO')) return;
     }
     if (Store.pedido(id).status === 'cancelado') { App.toast('Este pedido foi cancelado.', 'alerta'); App.render(); return; }
     let emailPara = '';
     if (como === 'email') {
-      const fz = App.fazenda(p.fazendaId) || {};
       const ok = await janela('✉ ' + (alteracao ? 'Enviar a alteração' : reenvio ? 'Reenviar' : 'Enviar') + ' por e-mail · pedido #' + E(p.id),
-        '<p class="modal-txt" style="font-size:15px">' + E(fz.nome) + ' · ' + E(p.placa) + ' · ' + p.toneladas + ' t. ' + (p.ordemColeta ? 'O app baixa o e-mail pronto, com o PDF e a ordem de coleta anexados' : 'O app baixa o e-mail pronto, com o PDF anexado') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar.' + (reenvio ? '' : '<br>Depois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.')) + '</p>' +
+        '<p class="modal-txt" style="font-size:15px">' + E(App.nomeFazendas(p)) + ' · ' + E(p.placa) + ' · ' + p.toneladas + ' t. ' + (p.ordemColeta ? 'O app baixa o e-mail pronto, com o PDF e a ordem de coleta anexados' : 'O app baixa o e-mail pronto, com o PDF anexado') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar.' + (reenvio ? '' : '<br>Depois disso o pedido ' + (alteracao ? 'volta a ficar travado.' : 'não pode mais ser alterado.')) + '</p>' +
         '<label>Para (e-mail) — opcional, pode deixar em branco e digitar no Outlook<input name="para" type="email" inputmode="email" placeholder="nome@empresa.com.br"></label>',
         '✉ ABRIR O E-MAIL', form => { const v = form.para.value.trim(); if (v && !Regras.emailValido(v)) return 'E-mail inválido. Corrija ou deixe em branco.'; emailPara = v; });
       if (!ok) return;
@@ -577,7 +669,7 @@
       // Ordem de coleta (se marcada): imagem gerada na hora, com a data de envio de hoje.
       const extras = p.ordemColeta ? [await Coleta.doPedido(p, Store.diaISO(0))] : [];
       if (como === 'whats') {
-        res = await Pdf.compartilhar(blob, nome, App.fazenda(p.fazendaId).whatsapp, nome.replace(/\.pdf$/, ''), extras);
+        res = await Pdf.compartilhar(blob, nome, alvo.whatsapp, nome.replace(/\.pdf$/, ''), extras);
         if (res === 'cancelado') { App.toast('Envio cancelado. Nada foi marcado.', 'alerta'); return; }
       }
       if (como === 'email') {
@@ -600,10 +692,10 @@
         const lib = q.edicaoLiberada || {};
         (q.alteracoes = q.alteracoes || []).push(Object.assign({}, lib, { concluidaEm: Store.agora(), concluida: como === 'app' ? 'liberada no app' : como === 'email' ? 'enviada por e-mail' + (emailPara ? ' para ' + emailPara : '') : 'enviada pelo WhatsApp' }));
         delete q.edicaoLiberada;
-        q.reenviadoEm = Store.agora(); q.avisoLido = false;
+        q.reenviadoEm = Store.agora(); q.avisoLido = false; delete q.lidoPor;
         sufixo = ' a alteração (aprovada por ' + lib.aprovador + ')';
-      } else if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; }
-      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + (como === 'email' ? ' por e-mail' + (emailPara ? ' para ' + emailPara : '') : ' pelo WhatsApp')) + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
+      } else if (!reenvio) { q.status = 'enviado'; q.enviadoEm = Store.agora(); q.avisoLido = false; delete q.lidoPor; }
+      q.historico.push({ usuario: usuario(), acao: (como === 'app' ? 'liberou' + sufixo + ' no app' : (reenvio ? 'reenviou' : 'enviou' + sufixo) + (como === 'email' ? ' por e-mail' + (emailPara ? ' para ' + emailPara : '') : ' pelo WhatsApp' + (variasFaz ? ' para ' + alvo.nome : ''))) + (extras.length ? ' (com ordem de coleta)' : ''), em: Store.agora() });
       Store.salvar(q);
       App.toast(res === 'email' ? '✔ E-mail pronto baixado' + (extras.length ? ' (PDF e ordem de coleta anexados)' : ' (PDF anexado)') + '. Clique no arquivo baixado: o Outlook abre a mensagem, é só clicar em Enviar. Já está liberado no app da fazenda.' : res === 'baixado' ? '✔ ' + (extras.length ? 'PDF e ordem de coleta baixados' : 'PDF baixado') + ' e WhatsApp Web aberto. Anexe ' + (extras.length ? 'os dois arquivos' : 'o arquivo') + ' na conversa. Já está liberado no app da fazenda.' : '✔ Pronto! A fazenda já vê o documento no app.', 'ok');
       App.render();
@@ -642,10 +734,9 @@
     if (!p || p.status !== 'enviado') return;
     if (p.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + p.edicaoLiberada.solicitante + '.', 'alerta'); return; }
     const aprov = ehAprovador();
-    const f = App.fazenda(p.fazendaId) || {};
     let motivo = '';
     const ok = await janela('✏ ' + (aprov ? 'Alterar ou cancelar' : 'Pedir para alterar ou cancelar') + ' o pedido #' + E(p.id),
-      '<p class="modal-txt" style="font-size:15px">' + E(f.nome) + ' · ' + destinoNome(p.destino) + ' · ' + E(p.placa) + '. ' +
+      '<p class="modal-txt" style="font-size:15px">' + E(App.nomeFazendas(p)) + ' · ' + destinoNome(p.destino) + ' · ' + E(p.placa) + '. ' +
         (aprov ? 'Você é aprovador: a alteração é liberada na hora e fica registrada.' : 'O <b>Gustavo</b> e o <b>Izael</b> recebem o pedido no app. Quando um deles aprovar, você consegue alterar.') + '</p>' +
       '<label>Motivo<select name="motivo">' + MOTIVOS.map(x => '<option>' + E(x) + '</option>').join('') + '</select></label>' +
       '<label>Explicação' + (aprov ? ' (opcional)' : '') + '<textarea name="expl" rows="3" maxlength="500" placeholder="ex.: preciso trocar a nota fiscal porque a carga mudou para Concórdia"' + (aprov ? '' : ' required') + '></textarea></label>',
@@ -710,7 +801,7 @@
   async function cancelarAtendido(id) {
     const p = Store.pedido(id);
     if (!Regras.liberadoParaCancelar(p, usuario())) { App.toast('O cancelamento deste pedido não está liberado para você.', 'alerta'); App.render(); return; }
-    if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + (App.fazenda(p.fazendaId) || {}).nome + ', que já foi atendido? Ele sai do Excel, a NF e a GTV ficam livres para outro pedido e a fazenda passa a ver CANCELADO.', 'SIM, CANCELAR', 'NÃO')) return;
+    if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + App.nomeFazendas(p) + ', que já foi atendido? Ele sai do Excel, a NF e a GTV ficam livres para outro pedido e a fazenda passa a ver CANCELADO.', 'SIM, CANCELAR', 'NÃO')) return;
     const q = Store.pedido(id);
     if (!Regras.liberadoParaCancelar(q, usuario())) { App.toast('O cancelamento deste pedido não está mais liberado.', 'alerta'); App.render(); return; }
     const lib = q.edicaoLiberada;
@@ -734,14 +825,18 @@
     App.salvarPedido(q); App.render();
   }
 
-  function setColeta(id, v) { editar(id, p => { p.ordemColeta = !!v; }, v ? 'marcou: enviar ordem de coleta' : 'desmarcou: enviar ordem de coleta'); }
+  async function setColeta(id, v) {
+    if (v && !await garantirLocais(id)) { App.render(); return; }   // sem local apontado, a ordem não é marcada
+    editar(id, p => { p.ordemColeta = !!v; }, v ? 'marcou: enviar ordem de coleta' : 'desmarcou: enviar ordem de coleta');
+  }
   async function verColeta(id) {
+    if (!await garantirLocais(id)) return;
     try { const c = await Coleta.doPedido(Store.pedido(id), Store.diaISO(0)); Pdf.abrir(c.blob); }
     catch (e) { App.toast(e.message || 'Não consegui gerar a ordem de coleta.', 'erro'); }
   }
   async function cancelar(id) {
     const p = Store.pedido(id);
-    if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + App.fazenda(p.fazendaId).nome + '?', 'SIM, CANCELAR', 'NÃO')) return;
+    if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + App.nomeFazendas(p) + '?', 'SIM, CANCELAR', 'NÃO')) return;
     const q = Store.pedido(id);
     if (!Regras.podeCancelar(q, 'escritorio')) { App.toast('Este pedido não pode mais ser cancelado.', 'alerta'); App.render(); return; }
     q.status = 'cancelado'; q.historico.push({ usuario: usuario(), acao: 'cancelou o pedido', em: Store.agora() }); Store.salvar(q);
@@ -749,7 +844,7 @@
   }
   function excel() {
     if (!window.XLSX) { App.toast('O gerador de Excel ainda está carregando. Tente de novo em instantes.', 'alerta'); return; }
-    const linhas = Regras.linhasExcel(filtrados(), DADOS.fazendas);
+    const linhas = Regras.linhasExcel(filtrados(), DADOS.fazendas).filter(l => !filtro.polo || l.Polo === filtro.polo);   // caminhão com fazendas de dois polos
     if (!linhas.length) { App.toast('Nenhum pedido para exportar com estes filtros.', 'alerta'); return; }
     const ws = XLSX.utils.json_to_sheet(linhas);
     ws['!cols'] = Object.keys(linhas[0]).map(k => ({ wch: Math.max(12, k.length + 2) }));
@@ -862,5 +957,5 @@
     App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
     if (Store.pedido(id)) App.render(); else App.ir('e_fila');
   }
-  window.Esc = { cab, janela, configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
+  window.Esc = { cab, janela, configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setFazCaixa, setLocalCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
 })();
