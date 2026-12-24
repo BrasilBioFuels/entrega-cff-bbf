@@ -409,7 +409,8 @@
           '<button class="link" onclick="Esc.encerrarAlteracao(\'' + p.id + '\')">Encerrar a alteração sem reenviar</button>'
         : p.status === 'enviado'
         ? '<div class="ok-box">✔ Enviado em ' + App.horaCurta(p.enviadoEm) + '</div>' +
-          (lib ? '<div class="alt-box">✏ Em alteração por <b>' + E(lib.solicitante) + '</b> (aprovada por ' + E(lib.aprovador) + ' · ' + E(lib.motivo) + ').</div>'
+          (lib ? '<div class="alt-box">✏ Em alteração por <b>' + E(lib.solicitante) + '</b> (aprovada por ' + E(lib.aprovador) + ' · ' + E(lib.motivo) + ').</div>' +
+              (ehAprovador() ? '<button class="btn-e" onclick="Esc.assumirAlteracao(\'' + p.id + '\')">✏ Assumir a alteração <small>(encerra a de ' + E(lib.solicitante) + ' e abre a sua)</small></button>' : '')
             : Regras.solicitacaoPendente(p)
             ? '<div class="alt-box alt-espera">⏳ <b>' + E(sol.solicitante) + '</b> pediu para alterar em ' + App.horaCurta(sol.em) + ' · <b>' + E(sol.motivo) + '</b>' +
                 (sol.explicacao ? '<br>“' + E(sol.explicacao) + '”' : '') + '<br><small>Aguardando a aprovação do Gustavo ou do Izael.</small></div>' +
@@ -825,6 +826,23 @@
     App.salvarPedido(q); App.render();
   }
 
+  // Alteração esquecida aberta por outra pessoa: o aprovador encerra a dela e abre a própria (24/12/2026).
+  async function assumirAlteracao(id) {
+    const p = Store.pedido(id), lib = p && p.status === 'enviado' ? p.edicaoLiberada : null;
+    if (!lib || lib.solicitante === usuario() || !ehAprovador()) { App.render(); return; }
+    const n = (lib.mudancas || []).length;
+    if (!await App.confirmar('Encerrar a alteração de ' + lib.solicitante + ' no pedido #' + id + ' e abrir a sua? ' +
+      (n ? lib.solicitante + ' já fez ' + n + ' mudança(s) e ainda não reenviou para a fazenda. Elas ficam salvas no pedido.' : lib.solicitante + ' ainda não mudou nada.'), 'SIM, ASSUMIR', 'NÃO')) return;
+    const q = Store.pedido(id), l = q.edicaoLiberada;
+    if (!l || l.em !== lib.em || l.solicitante !== lib.solicitante) { App.toast('Esta alteração mudou agora há pouco. Confira o pedido.', 'alerta'); App.render(); return; }
+    (q.alteracoes = q.alteracoes || []).push(Object.assign({}, l, { concluidaEm: Store.agora(), concluida: 'encerrada por ' + usuario() + ', que assumiu' }));
+    delete q.edicaoLiberada;
+    q.historico.push({ usuario: usuario(), acao: 'encerrou a alteração de ' + l.solicitante + ' para assumir (' + (l.mudancas || []).length + ' mudança(s))', em: Store.agora() });
+    App.salvarPedido(q);
+    await aposServidor();   // o servidor precisa receber o encerramento antes de abrir a nova
+    await solicitarAlteracao(id);
+  }
+
   async function setColeta(id, v) {
     if (v && !await garantirLocais(id)) { App.render(); return; }   // sem local apontado, a ordem não é marcada
     editar(id, p => { p.ordemColeta = !!v; }, v ? 'marcou: enviar ordem de coleta' : 'desmarcou: enviar ordem de coleta');
@@ -957,5 +975,5 @@
     App.toast('Pronto: o pedido voltou a ficar como está no servidor.');
     if (Store.pedido(id)) App.render(); else App.ir('e_fila');
   }
-  window.Esc = { cab, janela, configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setFazCaixa, setLocalCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
+  window.Esc = { cab, janela, configurarExcelPasta, desfazerLocal, periodoResumo, alternarResumo, entrar, alternarPrimeiro, sairUsuario, solicitarAlteracao, decidir, desistir, verAprovacoes, setDocDestino, encerrarAlteracao, assumirAlteracao, setColeta, verColeta, novoDireto, setDireto, setCaixaDireto, criarDireto, cancelarDireto, filtrar, buscar, setCampo, setCaixa, incluirCaixa, excluirCaixa, setArrCaixa, setFazCaixa, setLocalCaixa, setDoc, removerDoc, soltar, anexar, previa, disparar, cancelar, cancelarAtendido, excel };
 })();
