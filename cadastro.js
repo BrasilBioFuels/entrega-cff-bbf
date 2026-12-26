@@ -71,8 +71,17 @@
     return [...new Set(String(txt || '').split('\n').map(s => s.trim().replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR')).filter(Boolean))];
   }
 
+  const CARGOS = {
+    head: { nome: 'Head Operações', pode: 'Tudo: atende, aprova, altera todos os cadastros, a equipe e quem recebe avisos.' },
+    gestor_operacoes: { nome: 'Gestor Operações', pode: 'Atende, aprova alterações e cancelamentos e altera fazendas, arrendatários, transportadoras e senhas de fazenda. Não mexe na equipe.' },
+    gestor_analitico: { nome: 'Gestor Analítico', pode: 'Só consulta: pedidos, PDFs, resumo e Excel.' },
+    analista: { nome: 'Analista', pode: 'Faz os atendimentos. Para mudar pedido já enviado, precisa de aprovação.' }
+  };
+
   window.Cadastro = {
     iniciar, atualizar, aposEntrar, esquecer, aplicar, restaurar, ativas, comAtual, fone, foneTela, nomes,
-    doServidor: () => !!atual, gestor: () => !!(atual && atual.gestor), transportadores: () => (atual && atual.transportadores) || []
+    doServidor: () => !!atual, gestor: () => !!(atual && atual.gestor),
+    // Cargos (26/12/2026). gestor() = altera fazendas e transportadoras; head() = altera também a equipe.
+    CARGOS, cargo: () => (atual && atual.cargo) || '', head: () => (atual && atual.cargo) === 'head', soConsulta: () => (atual && atual.cargo) === 'gestor_analitico', recebeAvisos: () => !!(atual && atual.avisos), transportadores: () => (atual && atual.transportadores) || []
   };
 })();

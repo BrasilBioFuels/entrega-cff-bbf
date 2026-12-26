@@ -41,6 +41,7 @@
   async function sair() {
     const n = Store.pendentes();
     if (n && !await confirmar('Ainda há ' + n + ' alteração(ões) que não chegaram ao servidor (sem sinal). Se sair agora, elas se perdem. Sair mesmo assim?', 'SAIR MESMO ASSIM', 'NÃO, ESPERAR')) return;
+    if (window.Avisos && Avisos.ligado()) { try { await Avisos.desligar(); } catch (e) { } }   // quem sai deixa de receber neste aparelho
     await Nuvem.sair();
     localStorage.removeItem('cff_ver_como');
     Store.prepararUsuario(null);
@@ -168,6 +169,7 @@
       }).catch(() => {});
     }
     Cadastro.iniciar();
+    if (window.Avisos) Avisos.iniciar();
     render();
     try { history.replaceState({ tela: estado.tela, params: estado.params }, ''); } catch (e) { }
     if (window.Nuvem && Nuvem.logado()) {

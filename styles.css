@@ -317,3 +317,4 @@ input,select{ font:inherit; }
 @media (max-width: 980px){ .cad{ grid-template-columns:minmax(0,1fr); } }
 @media (max-width: 560px){ .cad-tab thead{ display:none; } .cad-tab tr{ display:block; padding:8px 0; border-bottom:1px solid var(--linha); } .cad-tab td{ display:block; border:0; padding:3px 0; } .cad-bts{ text-align:left; } .cad-bts .link:first-child{ margin-left:0; } .cad-2{ grid-template-columns:1fr; } .cad-item{ flex-wrap:wrap; } }
 .cad{ margin-top:12px; } .modal-aprov.modal-cad textarea{ font-weight:400; }
+.cad-cargo{ background:#dcebe0; color:var(--verde); }

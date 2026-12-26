@@ -1,5 +1,5 @@
 // Aba Cadastros do painel (21/12/2026): fazendas, senhas, transportadoras e equipe.
-// Só o Gustavo altera (o servidor confere); o restante do escritório consulta.
+// Head e Gestor Operações alteram fazendas e transportadoras; só o Head altera a equipe, os cargos e quem recebe avisos. O servidor confere.
 (function () {
   const E = App.esc;
   let busca = '', equipe = null, erroEquipe = '';
@@ -18,9 +18,9 @@
     if (!equipe && !erroEquipe && !recarregar.ja) { recarregar.ja = true; setTimeout(recarregar); }   // tela reaberta direto
     const g = gestor(), pronto = Cadastro.doServidor();
     return Esc.cab() + '<main class="e-body"><div class="e-det-top"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button><h2>📋 Cadastros</h2>' +
-      '<div class="e-dica">' + (!pronto ? '' : g ? 'O que você mudar aqui chega aos celulares em até 10 minutos, ou ao abrir o app de novo.' : 'Somente consulta. Para mudar algum cadastro, fale com o Gustavo.') + '</div></div>' +
+      '<div class="e-dica">' + (!pronto ? '' : g ? 'O que você mudar aqui chega aos celulares em até 10 minutos, ou ao abrir o app de novo.' : 'Somente consulta. Para mudar algum cadastro, fale com o Gustavo ou o Izael.') + '</div></div>' +
       (pronto ? '' : '<div class="falta">⚠ Não consegui ler os cadastros do servidor. A lista abaixo é a cópia deste aparelho e não pode ser alterada agora. <button class="link" onclick="Cad.recarregar()">Tentar de novo</button></div>') +
-      '<div class="cad">' + blocoFazendas(g) + '<div>' + blocoTransportadoras(g) + blocoEquipe(g) + '</div></div></main>';
+      '<div class="cad">' + blocoFazendas(g) + '<div>' + blocoTransportadoras(g) + blocoEquipe(Cadastro.head()) + '</div></div></main>';
   });
 
   // ---------- FAZENDAS
@@ -130,28 +130,33 @@
   function blocoEquipe(g) {
     const corpo = !equipe ? '<div class="col-vazia">' + (erroEquipe ? E(erroEquipe) + ' <button class="link" onclick="Cad.recarregar()">Tentar de novo</button>' : 'Carregando…') + '</div>'
       : equipe.map((p, i) => '<div class="cad-item' + (p.ativo ? '' : ' cad-fora') + '"><div><b>' + E(p.nome) + '</b>' +
-        (p.gestor ? '<span class="cad-tag">altera cadastros</span>' : '') + (p.aprovador ? '<span class="cad-tag">aprova</span>' : '') +
+        '<span class="cad-tag cad-cargo">' + E((Cadastro.CARGOS[p.cargo] || { nome: "sem cargo" }).nome) + '</span>' +
+        (p.avisos ? '<span class="cad-tag' + (p.aparelhos ? "" : " cad-alerta") + '" title="' + (p.aparelhos ? "Recebe notificação em " + p.aparelhos + (p.aparelhos > 1 ? " aparelhos" : " aparelho") : "Marcado para receber, mas ainda não tocou em Avisar neste celular") + '">🔔 ' + (p.aparelhos ? "recebe avisos" : "falta ligar no celular") + '</span>' : "") +
         '<span class="cad-tag' + (p.ativo && !p.entrou ? ' cad-alerta' : '') + '">' + (!p.ativo ? 'sem acesso' : p.entrou ? 'senha criada' : 'ainda não entrou') + '</span><small>' + E(p.email) + '</small></div>' +
         (g ? '<span class="cad-bts">' + (p.ativo
-          ? '<button class="link" onclick="Cad.pessoa(' + i + ')">Editar</button>' + (p.gestor ? '' : (p.entrou ? '<button class="link" onclick="Cad.novaSenha(' + i + ')">Nova senha</button>' : '') + '<button class="link cad-verm" onclick="Cad.ativarPessoa(' + i + ',false)">Desativar</button>')
+          ? '<button class="link" onclick="Cad.pessoa(' + i + ')">Editar</button>' + (p.cargo === 'head' ? '' : (p.entrou ? '<button class="link" onclick="Cad.novaSenha(' + i + ')">Nova senha</button>' : '') + '<button class="link cad-verm" onclick="Cad.ativarPessoa(' + i + ',false)">Desativar</button>')
           : '<button class="link" onclick="Cad.ativarPessoa(' + i + ',true)">Reativar</button>') + '</span>' : '') + '</div>').join('');
     return '<section class="cad-box"><div class="cad-tit"><h3>Equipe do escritório' + (equipe ? ' <span>' + equipe.filter(p => p.ativo).length + '</span>' : '') + '</h3>' + (g && equipe ? '<button class="btn-e btn-e-verde" onclick="Cad.pessoa()">＋ Pessoa</button>' : '') + '</div>' + corpo + '</section>';
   }
   async function pessoa(i) {
-    const nova = i == null, p = nova ? { nome: '', email: '', aprovador: false } : equipe && equipe[i]; if (!p) return;
+    const nova = i == null, p = nova ? { nome: '', email: '', cargo: "analista", avisos: false } : equipe && equipe[i]; if (!p) return;
     const ok = await Esc.janela(nova ? 'Nova pessoa no escritório' : 'Editar ' + E(p.nome),
       '<label>Nome<input name="nome" maxlength="60" value="' + E(p.nome) + '"></label>' +
       '<label>E-mail da empresa<input name="email" type="email" value="' + E(p.email) + '"' + (nova ? '' : ' disabled') + '></label>' +
-      '<label class="cad-check"><input type="checkbox" name="aprov"' + (p.aprovador ? ' checked' : '') + (p.gestor ? ' disabled' : '') + '> Pode aprovar alterações e cancelamentos</label>' +
+      '<label>Cargo<select name="cargo" onchange="Cad.dicaCargo(this)"' + (p.eu ? " disabled" : "") + '>' + Object.keys(Cadastro.CARGOS).map(c => opc(c, Cadastro.CARGOS[c].nome, p.cargo === c)).join("") + '</select></label>' +
+      '<p class="e-dica" id="cad-dica-cargo">' + E(p.eu ? "Você não pode tirar o seu próprio cargo de Head." : (Cadastro.CARGOS[p.cargo] || { pode: "" }).pode) + '</p>' +
+      '<label class="cad-check"><input type="checkbox" name="avisos"' + (p.avisos ? " checked" : "") + '> 🔔 Recebe notificação quando uma fazenda lança solicitação nova</label>' +
+      '<p class="e-dica">Depois de marcar, a pessoa abre o app no celular dela e toca em "🔔 Avisar neste celular".</p>' +
       (nova ? '<p class="e-dica">A pessoa abre o app, toca em "Sou do escritório" e depois em "Primeiro acesso" para criar a própria senha.</p>' : ''),
       'SALVAR', async form => {
         const nome = form.elements.nome.value.trim(), email = nova ? form.elements.email.value.trim().toLowerCase() : p.email;
         if (nome.length < 2) return 'Informe o nome da pessoa.';
         if (!/^\S+@\S+\.\S+$/.test(email)) return 'Confira o e-mail.';
-        await Nuvem.cad('cad_salvar_pessoa', { p_email: email, p_nome: nome, p_aprovador: form.elements.aprov.checked, p_nova: nova });
+        await Nuvem.cad('cad_salvar_pessoa', { p_email: email, p_nome: nome, p_cargo: form.elements.cargo.value, p_avisos: form.elements.avisos.checked, p_nova: nova });
       });
     if (ok) { App.toast('✔ Pessoa salva.', 'ok'); recarregar(); }
   }
+  function dicaCargo(sel) { document.getElementById("cad-dica-cargo").textContent = Cadastro.CARGOS[sel.value].pode; }
   function ativarPessoa(i, ativa) {
     const p = equipe && equipe[i]; if (!p) return;
     return agir(ativa ? 'Devolver o acesso de ' + p.nome + '?' : 'Desativar o acesso de ' + p.nome + '? A pessoa deixa de ver os pedidos na hora. O que ela já fez continua registrado.',
@@ -162,5 +167,5 @@
     return agir(p.nome + ' esqueceu a senha? A senha atual é apagada e a pessoa cria outra em "Primeiro acesso".', 'SIM, APAGAR A SENHA', 'cad_refazer_senha', { p_email: p.email }, 'Pronto: ' + p.nome + ' já pode criar outra senha em "Primeiro acesso".');
   }
 
-  window.Cad = { abrir, recarregar, buscar, fazenda, senha, ativarFazenda, transportadora, ativarTransportadora, pessoa, ativarPessoa, novaSenha };
+  window.Cad = { abrir, recarregar, buscar, fazenda, senha, ativarFazenda, transportadora, ativarTransportadora, pessoa, dicaCargo, ativarPessoa, novaSenha };
 })();

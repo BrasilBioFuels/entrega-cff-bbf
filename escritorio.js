@@ -13,6 +13,9 @@
   function usuario() { return App.sessao().usuario; }
   // Gustavo e Izael (marcado no servidor; decisão do gestor, 06/12/2026)
   function ehAprovador() { return !!(window.Nuvem && Nuvem.logado() && Nuvem.perfil() && Nuvem.perfil().aprovador); }
+  // Gestor Analítico (26/12/2026): vê tudo e não altera nada. O servidor também recusa.
+  const soConsulta = () => !!(window.Cadastro && Cadastro.soConsulta());
+  function barrado() { if (soConsulta()) App.toast("Seu cargo é somente consulta.", "alerta"); return soConsulta(); }
   function destinoNome(d) { return Regras.DESTINOS[d] ? Regras.DESTINOS[d].nome : d; }
   const polosDo = p => [...new Set(Regras.fazendasDo(p).map(id => (App.fazenda(id) || {}).polo).filter(Boolean))];
   function filtrados(todos) {
@@ -26,7 +29,7 @@
   }
   function cab(sub) {
     return '<header class="e-top"><div class="e-marca"><img src="logo-bbf.png" alt="Brasil BioFuels"><div>Entrega de CFF BBF <span>Painel do escritório</span></div></div>' +
-      '<div class="e-acoes">' + sinoAprovacoes() + (sub || '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="Cad.abrir()" title="Fazendas, arrendatários, transportadoras e equipe">📋 Cadastros</button><button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>' : '') + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
+      '<div class="e-acoes">' + sinoAprovacoes() + (sub || '') + (usuario() && window.Avisos ? Avisos.botao() : '') + (usuario() ? '<button class="btn-e btn-e-claro" onclick="Cad.abrir()" title="Fazendas, arrendatários, transportadoras e equipe">📋 Cadastros</button>' + (soConsulta() ? '<span class="e-user">👁 somente consulta</span>' : '<button class="btn-e btn-e-claro" onclick="App.entrarComoFazenda(null)" title="Usar o app como uma fazenda (sem senha)">📱 Ver como fazenda</button>') : "") + (usuario() ? '<span class="e-user">👤' + E(usuario()) + ' <button class="link-claro" onclick="Esc.sairUsuario()">sair</button></span>' : '') + '</div></header>';
   }
 
   function sinoAprovacoes() {
@@ -114,7 +117,7 @@
     const polos = [...new Set(DADOS.fazendas.map(f => f.polo))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const cancelados = ps.filter(p => p.status === 'cancelado');
     const ordena = (a, b) => (a.data || '').localeCompare(b.data || '') || (a.criadoEm || '').localeCompare(b.criadoEm || '');
-    return cab('<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button><button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>' + excelPastaBotao() + '<button class="btn-e btn-e-claro btn-resumo' + (resumoVisivel ? ' on' : '') + '" onclick="Esc.alternarResumo()" title="Números da operação: atendidas por pessoa, fazendas e cancelados">📈 Resumo</button>') +
+    return cab((soConsulta() ? "" : '<button class="btn-e btn-e-verde" onclick="Esc.novoDireto()" title="Criar um caminhão sem pedido da fazenda">＋ Atendimento direto</button>') + '<button class="btn-e btn-e-amarelo" onclick="Esc.excel()">⬇ Baixar Excel</button>' + excelPastaBotao() + '<button class="btn-e btn-e-claro btn-resumo' + (resumoVisivel ? ' on' : '') + '" onclick="Esc.alternarResumo()" title="Números da operação: atendidas por pessoa, fazendas e cancelados">📈 Resumo</button>') +
       '<main class="e-body">' + blocoAprovacoes() + blocoResumo(todos) + '<div class="e-filtros">' +
       '<select onchange="Esc.filtrar(\'destino\',this.value)" aria-label="Destino"><option value="">Todos os destinos</option>' + Object.keys(Regras.DESTINOS).map(d => '<option value="' + d + '"' + (filtro.destino === d ? ' selected' : '') + '>' + destinoNome(d) + '</option>').join('') + '</select>' +
       '<select onchange="Esc.filtrar(\'polo\',this.value)" aria-label="Polo"><option value="">Todos os polos</option>' + polos.map(p => '<option' + (filtro.polo === p ? ' selected' : '') + '>' + E(p) + '</option>').join('') + '</select>' +
@@ -179,7 +182,7 @@
 
   // ---------- ATENDIMENTO DIRETO (caminhão programado pela logística, sem pedido da fazenda)
   let direto = null;
-  function novoDireto() {
+  function novoDireto() { if (barrado()) return;
     direto = { destino: '', data: Store.diaISO(0), qtd: 0, caixas: [], toneladas: 0, tonManual: false, placa: '', transportador: '' };
     App.ir('e_novo');
   }
@@ -328,7 +331,7 @@
     if (!p) return cab() + '<main class="e-body"><button class="btn-voltar" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button><p>Pedido não encontrado.</p></main>';
     const fazs = Regras.fazendasDo(p).map(x => App.fazenda(x) || { nome: x });
     const f = App.fazenda(p.fazendaId) || {};
-    const trava = !Regras.podeAlterar(p, usuario());
+    const trava = soConsulta() || !Regras.podeAlterar(p, usuario());
     const lib = p.status === 'enviado' ? p.edicaoLiberada : null;   // alteração aprovada em andamento
     const minha = lib && lib.solicitante === usuario();
     const dis = trava ? ' disabled' : '';
@@ -396,7 +399,8 @@
       (p.nfs.length + p.gtvs.length ? '<button class="btn-e" onclick="Esc.previa(\'' + p.id + '\')">👁 Ver o PDF único</button>' : '') +
       '<label class="chk-coleta' + (p.ordemColeta ? ' on' : '') + '"><input type="checkbox"' + (p.ordemColeta ? ' checked' : '') + dis + ' onchange="Esc.setColeta(\'' + p.id + '\',this.checked)"><span>📋 Enviar também a <b>ordem de coleta</b> (imagem, uma linha por caixa)</span></label>' +
       (p.ordemColeta ? '<button class="btn-e" onclick="Esc.verColeta(\'' + p.id + '\')">👁 Ver a ordem de coleta</button>' : '') +
-      (Regras.liberadoParaCancelar(p, usuario())
+      (soConsulta() ? '<div class="ok-box">👁 Seu cargo é <b>somente consulta</b>.' + (p.status === "enviado" ? " Enviado em " + App.horaCurta(p.enviadoEm) + "." : "") + '</div>'
+        : Regras.liberadoParaCancelar(p, usuario())
         ? '<div class="alt-box alt-canc">✖ <b>Cancelamento aprovado por ' + E(lib.aprovador) + '</b> · ' + E(lib.motivo) + '<br><small>Ao cancelar, o pedido sai do Excel, a NF e a GTV ficam livres para outro pedido e a fazenda passa a ver CANCELADO. Tudo fica no histórico.</small></div>' +
           '<button class="btn-e btn-e-verm btn-e-g" onclick="Esc.cancelarAtendido(\'' + p.id + '\')">✖ CANCELAR ESTE PEDIDO</button>' +
           '<button class="link" onclick="Esc.encerrarAlteracao(\'' + p.id + '\')">Desistir do cancelamento</button>'
@@ -427,12 +431,13 @@
           '<button class="btn-e btn-e-amarelo btn-e-g" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'whats\')">💬 ENVIAR PELO WHATSAPP</button>' +
           '<button class="btn-e" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'email\')">✉ Enviar por e-mail</button>' +
           '<button class="btn-e btn-e-verde" ' + (pe.ok ? '' : 'disabled') + ' onclick="Esc.disparar(\'' + p.id + '\',\'app\')">📲 Só liberar no app</button>') +
-      (Regras.podeCancelar(p, 'escritorio') ? '<button class="link link-verm" onclick="Esc.cancelar(\'' + p.id + '\')">Cancelar pedido</button>' : '') +
+      (!soConsulta() && Regras.podeCancelar(p, "escritorio") ? '<button class="link link-verm" onclick="Esc.cancelar(\'' + p.id + '\')">Cancelar pedido</button>' : '') +
       '<h3 style="margin-top:18px">Histórico</h3><ul class="hist">' + p.historico.slice().reverse().map(h => '<li><b>' + E(h.usuario) + '</b> ' + E(h.acao) + '<small>' + App.horaCurta(h.em) + '</small></li>').join('') + '</ul>' +
       '</section></div><button class="btn-voltar btn-voltar-fim" onclick="App.ir(\'e_fila\')">‹ VOLTAR AOS PEDIDOS</button></main>';
   });
 
   function editar(id, fn, acao) {
+    if (barrado()) { App.render(); return null; }
     const p = Store.pedido(id);
     if (!Regras.podeAlterar(p, usuario())) {
       App.toast(p && p.status === 'enviado' ? 'Pedido já enviado: para alterar, toque em "Pedir para alterar" (o Gustavo ou o Izael aprovam pelo app).' : 'Este pedido não pode mais ser alterado.', 'alerta');
@@ -553,7 +558,7 @@
     editar(id, p => { const [r] = lista(p, tipo).splice(idx, 1); (p.docsRemovidos = p.docsRemovidos || []).push(Object.assign({ tipo, removidoPor: usuario(), removidoEm: Store.agora() }, r, p.status === 'enviado' ? { substituido: true } : {})); }, 'removeu ' + tipo + ' ' + (d.numero || ''));
   }
   function soltar(ev, id, tipo) { ev.preventDefault(); ev.currentTarget.classList.remove('sobre'); anexar(id, tipo, ev.dataTransfer.files); }
-  async function anexar(id, tipo, files) {
+  async function anexar(id, tipo, files) { if (barrado()) return;
     if (ocupado) { App.toast('Aguarde: ainda estou anexando o arquivo anterior.', 'alerta'); return; }
     const arqs = Array.from(files || []);
     if (!arqs.length) return;
@@ -607,7 +612,7 @@
     try { Pdf.abrir(await Pdf.juntarPdfs(Store.pedido(id).nfs, Store.pedido(id).gtvs)); }
     catch (e) { App.toast(e.message, 'erro'); }
   }
-  async function disparar(id, como) {
+  async function disparar(id, como) { if (barrado()) return;
     if (ocupado) return;
     let p = Store.pedido(id);
     const alteracao = p.status === 'enviado' && Regras.podeAlterar(p, usuario());   // envio de uma alteração aprovada
@@ -730,7 +735,7 @@
     });
   }
   const aposServidor = async () => { try { await Store.Sinc.rodar(); } catch (e) { } App.render(); };
-  async function solicitarAlteracao(id) {
+  async function solicitarAlteracao(id) { if (barrado()) return;
     const p = Store.pedido(id);
     if (!p || p.status !== 'enviado') return;
     if (p.edicaoLiberada) { App.toast('Este pedido já está em alteração por ' + p.edicaoLiberada.solicitante + '.', 'alerta'); return; }
@@ -799,7 +804,7 @@
   // Quem já estava logado antes desta versão: confere se é aprovador e redesenha se mudou.
   setTimeout(async () => { try { if (window.Nuvem && Nuvem.conferirAprovador && await Nuvem.conferirAprovador()) App.render(); } catch (e) { } conferirAvisos(); }, 1500);
   // Cancelar pedido já atendido, depois da aprovação do Gustavo ou do Izael (16/12/2026).
-  async function cancelarAtendido(id) {
+  async function cancelarAtendido(id) { if (barrado()) return;
     const p = Store.pedido(id);
     if (!Regras.liberadoParaCancelar(p, usuario())) { App.toast('O cancelamento deste pedido não está liberado para você.', 'alerta'); App.render(); return; }
     if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + App.nomeFazendas(p) + ', que já foi atendido? Ele sai do Excel, a NF e a GTV ficam livres para outro pedido e a fazenda passa a ver CANCELADO.', 'SIM, CANCELAR', 'NÃO')) return;
@@ -852,7 +857,7 @@
     try { const c = await Coleta.doPedido(Store.pedido(id), Store.diaISO(0)); Pdf.abrir(c.blob); }
     catch (e) { App.toast(e.message || 'Não consegui gerar a ordem de coleta.', 'erro'); }
   }
-  async function cancelar(id) {
+  async function cancelar(id) { if (barrado()) return;
     const p = Store.pedido(id);
     if (!await App.confirmar('Cancelar o pedido #' + p.id + ' da fazenda ' + App.nomeFazendas(p) + '?', 'SIM, CANCELAR', 'NÃO')) return;
     const q = Store.pedido(id);
