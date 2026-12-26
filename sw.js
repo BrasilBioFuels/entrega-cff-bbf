@@ -1,5 +1,5 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
-const VERSAO = 'cff-20261224-1018';
+const VERSAO = 'cff-20261226-1018';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'logo-bbf.png', 'icone-bbf-192.png', 'icone-bbf-512.png',
   'regras.js', 'dados.js', 'nuvem.js', 'store.js', 'cadastro.js', 'cadastro-tela.js', 'pdf.js', 'coleta.js', 'app.js', 'campo.js', 'escritorio.js',
   'pdf-lib.min.js', 'xlsx.full.min.js'];

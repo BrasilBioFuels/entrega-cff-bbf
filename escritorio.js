@@ -220,9 +220,9 @@
     if (a && l.indexOf(a) < 0) l.push(a);   // saiu do cadastro, mas está no pedido
     return '<option value="">— qual fazenda? —</option>' + l.map(x => '<option value="' + E(x.id) + '"' + (x.id === atual ? ' selected' : '') + '>' + E(x.nome) + '</option>').join('');
   }
-  // Sugestões de local: o pátio, as fazendas do caminhão e os locais já usados em outros atendimentos.
+  // Sugestões de local: as fazendas do caminhão e os locais já usados em outros atendimentos.
   function listaLocais(ids) {
-    const l = [Regras.LOCAL_COLETA].concat(ids.map(id => Regras.localPadrao(id, DADOS.fazendas)));
+    const l = ids.map(id => Regras.localPadrao(id, DADOS.fazendas));
     Store.pedidos().forEach(p => { if (p.atendimentoDireto) (p.caixasLista || []).forEach(c => { if (c.local) l.push(c.local); }); });
     return '<datalist id="locais">' + [...new Set(l)].slice(0, 30).map(x => '<option value="' + E(x) + '">').join('') + '</datalist>';
   }

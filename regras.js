@@ -7,7 +7,7 @@
     acara: { nome: 'Tauá Acará', arquivo: 'Taua Acara', excel: 'Tauá - ACARÁ', curto: 'Acará' },
     concordia: { nome: 'Tauá Concórdia', arquivo: 'Taua Concordia', excel: 'Tauá - Concórdia', curto: 'Concórdia' }
   };
-  const LOCAL_COLETA = 'Pátio industrial Moju'; // decisão do gestor, 02/12/2026: sempre o mesmo nos pedidos das fazendas
+  const LOCAL_COLETA = 'Pátio industrial Moju'; // local antigo. Gestor, 26/12/2026: toda ordem de coleta sai com o nome da fazenda ("Faz. Nippak"), nunca com o pátio
   // Atendimento direto (gestor, 24/12/2026): cada caixa tem a sua fazenda (caixa.fazendaId) e o seu local de recolha
   // (caixa.local). Já vem preenchido com "Faz. Nome" (gestor: "Faz. Amanda", "Faz. Kakuri", "Faz. Muniz Bucaia"). Se apagarem, o app pede.
   function localPadrao(fazendaId, fazendas) {
@@ -26,9 +26,8 @@
   }
   const nomeFazendas = (p, fazendas) => fazendasDo(p).map(id => ((fazendas || []).find(f => f.id === id) || {}).nome || id).join(' + ');
   function localDaCaixa(p, cx, fazendas) {
-    if (!p.atendimentoDireto) return LOCAL_COLETA;
-    if (cx && cx.local !== undefined) return String(cx.local || '').trim();   // vazio = alguém apagou: precisa apontar
-    if (p.status === 'enviado') return LOCAL_COLETA;   // enviado antes de 24/12/2026: fica como saiu
+    // Só o atendimento direto aponta outro local; o pátio antigo que tenha ficado gravado vira o nome da fazenda.
+    if (p.atendimentoDireto && cx && cx.local !== undefined && cx.local !== LOCAL_COLETA) return String(cx.local || '').trim();   // vazio = alguém apagou: precisa apontar
     return localPadrao(fazendaDaCaixa(p, cx), fazendas);
   }
   // Posições (0, 1, 2) das caixas ainda sem local de recolha.
@@ -271,6 +270,7 @@
   // dataEnvioISO: usada enquanto o pedido ainda não foi enviado (momento do envio).
   function linhasOrdemColeta(p, fazenda, dataEnvioISO, fazendas) {
     const nomeFaz = cx => (cx.fazendaId && ((fazendas || []).find(f => f.id === cx.fazendaId) || {}).nome) || (fazenda && fazenda.nome) || '';
+    const fazs = (fazendas || []).concat(fazenda ? [{ id: p.fazendaId, nome: fazenda.nome }] : []);   // fazenda fora da lista ainda sai com o nome
     const d = DESTINOS[p.destino] || {};
     const curto = d.curto || d.nome || p.destino || '';
     const placa = normalizaPlaca(p.placa).replace('-', ' ');
@@ -281,7 +281,7 @@
     const gtv = (p.gtvs || []).map(x => x.numero ? 'GTV-' + String(x.numero).replace(/[^0-9A-Za-z]/g, '') : '').filter(Boolean).join(', ');
     const dataEnvio = dataBR(p.enviadoEm || dataEnvioISO);
     return (p.caixasLista || []).map((cx, i) => ({
-      local: localDaCaixa(p, cx, fazendas), arrendatario: cx.arrendatario || '', fazenda: nomeFaz(cx), caixa: numeroCaixa(cx),
+      local: localDaCaixa(p, cx, fazs), arrendatario: cx.arrendatario || '', fazenda: nomeFaz(cx), caixa: numeroCaixa(cx),
       dataCx: dataBR(p.data), transportadora, nf: nfDaCaixa(i), dataEnvio, gtv
     }));
   }
